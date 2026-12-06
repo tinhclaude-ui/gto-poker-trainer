@@ -1,0 +1,117 @@
+"""Explain a decision with the underlying probability and EV math.
+
+Everything here is computed from the same equity table and equilibrium that
+the solver uses, so the numbers shown to the player are exactly the numbers
+behind the "GTO" answer.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+
+from .cards import CLASS_NAMES
+from .equity import load_tables
+from .solver import Solution, range_percent
+
+
+@dataclass
+class Decision:
+    spot: str                 # "open" or "call"
+    position: int
+    opener: int | None
+    cls: int
+    ev: dict                  # action -> EV in bb
+    gto: dict                 # action -> GTO frequency
+    explanation: str
+
+    @property
+    def best_action(self) -> str:
+        return max(self.ev, key=self.ev.get)
+
+    def ev_loss(self, action: str) -> float:
+        return max(self.ev.values()) - self.ev[action]
+
+    def grade(self, action: str) -> str:
+        loss = self.ev_loss(action)
+        if self.gto[action] >= 0.5 or loss < 0.02:
+            return "Correct"
+        if self.gto[action] >= 0.05:
+            return "Acceptable (GTO mixes here)"
+        return "Small mistake" if loss < 0.25 else ("Mistake" if loss < 1.0 else "Blunder")
+
+
+def open_decision(sol: Solution, pos: int, cls: int) -> Decision:
+    cfg = sol.config
+    sg = sol.subgames[pos]
+    E, W = load_tables()
+    Wn = W[cls] / W[cls].sum()
+    posted = cfg.posted()
+    names = cfg.positions
+    lines = [f"Folded to you in {names[pos]} with {CLASS_NAMES[cls]}, {cfg.stack:g} bb deep, {cfg.players}-handed."]
+    lines.append(f"Folding gives up only what you have already posted: EV(fold) = {sg.ev_fold + 0.0:+.2f} bb.")
+    through = 1.0
+    parts = []
+    for q in sorted(sg.call):
+        pc = float(Wn @ sg.call[q])
+        if pc > 0:
+            eq = float((Wn * sg.call[q]) @ E[cls] / pc)
+            pot = 2 * cfg.stack + posted.sum() - posted[pos] - posted[q]
+            parts.append((names[q], through * pc, eq, pot))
+        through *= 1 - pc
+    lines.append(f"If you shove, everyone folds {100*through:.1f}% of the time and you win "
+                 f"{posted.sum() - posted[pos]:.2f} bb of blinds/antes.")
+    for name, p, eq, pot in parts:
+        if p >= 0.005:
+            lines.append(f"  {name} calls {100*p:.1f}% of the time (range {range_percent(sg.call[names.index(name)]):.1f}% of hands); "
+                         f"your equity vs that range is {100*eq:.1f}% → EV when called = "
+                         f"{eq:.3f}×{pot:.1f} − {cfg.stack:g} = {eq*pot - cfg.stack:+.2f} bb.")
+    lines.append(f"EV(shove) = Σ P(outcome) × payoff = {sg.ev_shove[cls]:+.2f} bb.")
+    lines.append(f"GTO shoves {CLASS_NAMES[cls]} here {100*sg.shove[cls]:.0f}% of the time "
+                 f"(the full {names[pos]} shoving range is {range_percent(sg.shove):.1f}% of hands).")
+    return Decision("open", pos, None, cls,
+                    {"shove": float(sg.ev_shove[cls]), "fold": float(sg.ev_fold) + 0.0},
+                    {"shove": float(sg.shove[cls]), "fold": 1 - float(sg.shove[cls])},
+                    "\n".join(lines))
+
+
+def call_decision(sol: Solution, opener: int, pos: int, cls: int) -> Decision:
+    cfg = sol.config
+    sg = sol.subgames[opener]
+    E, W = load_tables()
+    names = cfg.positions
+    posted = cfg.posted()
+    reach = sg.caller_reach[pos]
+    w = reach * W[:, cls]
+    eq = float(w @ (1 - E[:, cls]) / w.sum())
+    pot = 2 * cfg.stack + posted.sum() - posted[opener] - posted[pos]
+    risk = cfg.stack - posted[pos]
+    need = risk / pot
+    lines = [f"{names[opener]} shoves {cfg.stack:g} bb; folded to you in {names[pos]} with {CLASS_NAMES[cls]}."]
+    lines.append(f"{names[opener]}'s GTO shoving range is {range_percent(sg.shove):.1f}% of hands.")
+    lines.append(f"Pot odds: calling costs {risk:.2f} bb more to win a final pot of {pot:.2f} bb, "
+                 f"so you need equity ≥ {risk:.2f}/{pot:.2f} = {100*need:.1f}%.")
+    lines.append(f"Your equity vs that range (blockers included) is {100*eq:.1f}%.")
+    lines.append(f"EV(call) = {eq:.3f}×{pot:.2f} − {cfg.stack:g} = {sg.ev_call[pos][cls]:+.2f} bb; "
+                 f"EV(fold) = {sg.ev_fold_caller[pos]:+.2f} bb.")
+    lines.append(f"GTO calls {CLASS_NAMES[cls]} here {100*sg.call[pos][cls]:.0f}% of the time "
+                 f"(calling range {range_percent(sg.call[pos]):.1f}% of hands).")
+    return Decision("call", pos, opener, cls,
+                    {"call": float(sg.ev_call[pos][cls]), "fold": float(sg.ev_fold_caller[pos])},
+                    {"call": float(sg.call[pos][cls]), "fold": 1 - float(sg.call[pos][cls])},
+                    "\n".join(lines))
+
+
+def chart(strategy: np.ndarray) -> str:
+    """13x13 text chart of a strategy (percent), standard layout."""
+    from .cards import GRID, CLASS_INDEX
+    head = "     " + " ".join(f"{r:>4s}" for r in "AKQJT98765432")
+    rows = [head]
+    for i, r in enumerate("AKQJT98765432"):
+        cells = []
+        for j in range(13):
+            v = strategy[CLASS_INDEX[GRID[i][j]]]
+            cells.append("   ." if v < 0.005 else (" 100" if v > 0.995 else f"{100*v:4.0f}"))
+        rows.append(f"{r:>4s} " + " ".join(cells))
+    rows.append("  (rows/cols = ranks; upper-right suited, lower-left offsuit, diagonal pairs; numbers = % of the time)")
+    return "\n".join(rows)

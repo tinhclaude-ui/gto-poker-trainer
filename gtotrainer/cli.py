@@ -1,0 +1,195 @@
+"""Command-line interface: `python -m gtotrainer <command> --help`."""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from .cards import CLASS_INDEX, CLASS_NAMES
+
+
+def _table_args(p, players=8, stack=10.0):
+    p.add_argument("--players", type=int, default=players, help="table size 2-9 (default %(default)s)")
+    p.add_argument("--stack", type=float, default=stack, help="effective stack in big blinds (default %(default)s)")
+    p.add_argument("--ante", type=float, default=0.0, help="ante per player in bb (default 0)")
+
+
+def cmd_build_equity(a):
+    from .equity import build_equity_table, save_equity_table
+    E = build_equity_table(a.samples, a.seed)
+    save_equity_table(E, a.samples)
+    print("saved equity table")
+
+
+def cmd_chart(a):
+    from .analysis import chart
+    from .solver import range_percent, solve
+    sol = solve(a.players, a.stack, a.ante)
+    pos = sol.config.positions
+    print(f"{a.players}-handed, {a.stack:g} bb, ante {a.ante:g}: exploitability {sol.exploitability*1000:.3f} mbb/hand\n")
+    if a.vs:
+        o, q = pos.index(a.vs), pos.index(a.position)
+        c = sol.subgames[o].call[q]
+        print(f"{a.position} calling range vs {a.vs} shove ({range_percent(c):.1f}% of hands):")
+        print(chart(c))
+    elif a.position:
+        sg = sol.subgames[pos.index(a.position)]
+        print(f"{a.position} shoving range when folded to ({range_percent(sg.shove):.1f}% of hands):")
+        print(chart(sg.shove))
+    else:
+        print(f"{'Position':8s} {'shove %':>8s}   calling % by position behind")
+        for p, sg in sol.subgames.items():
+            calls = "  ".join(f"{pos[q]} {range_percent(c):4.1f}" for q, c in sg.call.items())
+            print(f"{pos[p]:8s} {range_percent(sg.shove):8.1f}   {calls}")
+
+
+def cmd_ev(a):
+    from .analysis import call_decision, open_decision
+    from .solver import solve
+    sol = solve(a.players, a.stack, a.ante)
+    pos = sol.config.positions
+    cls = CLASS_INDEX[a.hand]
+    if a.vs:
+        d = call_decision(sol, pos.index(a.vs), pos.index(a.position), cls)
+    else:
+        d = open_decision(sol, pos.index(a.position), cls)
+    print(d.explanation)
+
+
+def cmd_table(a):
+    """Print EV of every hand for one spot, sorted."""
+    from .solver import solve
+    sol = solve(a.players, a.stack, a.ante)
+    pos = sol.config.positions
+    p = pos.index(a.position)
+    if a.vs:
+        sg = sol.subgames[pos.index(a.vs)]
+        ev, fold, freq, act = sg.ev_call[p], sg.ev_fold_caller[p], sg.call[p], "call"
+    else:
+        sg = sol.subgames[p]
+        ev, fold, freq, act = sg.ev_shove, sg.ev_fold, sg.shove, "shove"
+    order = sorted(range(len(CLASS_NAMES)), key=lambda i: -ev[i])
+    print(f"{'hand':5s} {'EV(' + act + ')':>10s} {'EV(fold)':>9s} {'gain':>7s} {'GTO ' + act + ' %':>11s}")
+    for i in order:
+        print(f"{CLASS_NAMES[i]:5s} {ev[i]:10.3f} {fold:9.3f} {ev[i]-fold:7.3f} {100*freq[i]:11.0f}")
+
+
+def cmd_play(a):
+    from .trainer import run
+    run(a.players, a.stack, a.ante, a.hands, a.position, a.seed, explain=a.explain)
+
+
+def cmd_simulate(a):
+    import numpy as np
+    from .solver import TableConfig
+    from .strategies import profiles
+    from .table import simulate
+    prof = profiles()
+    cfg = TableConfig(a.players, a.stack, a.ante)
+    note = ("\nbb/100 = big blinds won per 100 hands. ±95% CI = 1.96 standard errors / sqrt(hands): if the CI "
+            "excludes 0 the result is statistically significant at the 5% level. 'EV' columns replace each "
+            "all-in's actual outcome by equity × pot (same expected value, far less luck).")
+    if a.seats:
+        names = a.seats.split(",")
+        if len(names) != a.players:
+            sys.exit(f"--seats needs {a.players} comma-separated profiles from {sorted(prof)}")
+        print(f"Simulating {a.hands} hands, {a.players}-handed, {a.stack:g} bb (button rotates every hand)...")
+        print(simulate(cfg, [prof[n] for n in names], a.hands, a.seed).table())
+        print(note)
+        return
+    others = [k for k in prof if k != "gto"]
+    print(f"{a.players}-handed, {a.stack:g} bb, {a.hands} hands per experiment (button rotates every hand).\n")
+    print("Experiment 1 - one player deviates from GTO, everyone else plays GTO.")
+    print("Nash equilibrium means no single player can gain by deviating, so every leak should lose.\n")
+    print(f"{'Deviating player':48s} {'EV bb/100':>10s} {'±95% CI':>9s} {'realised':>9s}")
+    for k in ["gto"] + others:
+        r = simulate(cfg, [prof[k]] + [prof["gto"]] * (a.players - 1), a.hands, a.seed)
+        ci = 1.96 * r.sd_ev[0] / np.sqrt(r.hands) * 100
+        print(f"{prof[k].name:48s} {100*r.mean_ev[0]:10.2f} {ci:9.2f} {100*r.mean[0]:9.2f}")
+    print("\nExperiment 2 - one GTO player against a table full of the same leaky player.\n")
+    print(f"{'Opponents':48s} {'GTO EV bb/100':>14s} {'±95% CI':>9s}")
+    for k in others:
+        r = simulate(cfg, [prof["gto"]] + [prof[k]] * (a.players - 1), a.hands, a.seed)
+        ci = 1.96 * r.sd_ev[0] / np.sqrt(r.hands) * 100
+        print(f"{prof[k].name:48s} {100*r.mean_ev[0]:14.2f} {ci:9.2f}")
+    print(note)
+
+
+def cmd_stats(a):
+    from .trainer import HISTORY, load_history, summarise
+    print(summarise(load_history(Path(a.history) if a.history else HISTORY)))
+
+
+def cmd_export(a):
+    from .solver import as_dict, solve
+    out = {}
+    for players in a.players:
+        for st in a.stacks:
+            out[f"{players}max_{st:g}"] = as_dict(solve(players, st, a.ante))
+            print(f"solved {players}-max {st:g} bb", file=sys.stderr)
+    Path(a.out).write_text(json.dumps(out, separators=(",", ":")))
+    print(f"wrote {a.out}")
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="gtotrainer", description="GTO push/fold solver and trainer")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p = sub.add_parser("build-equity", help="(re)compute the 169x169 preflop equity table")
+    p.add_argument("--samples", type=int, default=20000)
+    p.add_argument("--seed", type=int, default=1)
+    p.set_defaults(fn=cmd_build_equity)
+
+    p = sub.add_parser("chart", help="show equilibrium ranges")
+    _table_args(p)
+    p.add_argument("--position", help="e.g. UTG, CO, BTN, SB, BB")
+    p.add_argument("--vs", help="opener position, to show a calling range")
+    p.set_defaults(fn=cmd_chart)
+
+    p = sub.add_parser("ev", help="explain the EV math for one hand in one spot")
+    _table_args(p)
+    p.add_argument("--position", required=True)
+    p.add_argument("--hand", required=True, help="hand class, e.g. AJo, 77, KTs")
+    p.add_argument("--vs", help="opener position if you are facing a shove")
+    p.set_defaults(fn=cmd_ev)
+
+    p = sub.add_parser("table", help="EV of every hand for one spot")
+    _table_args(p)
+    p.add_argument("--position", required=True)
+    p.add_argument("--vs")
+    p.set_defaults(fn=cmd_table)
+
+    p = sub.add_parser("play", help="interactive trainer vs GTO bots")
+    _table_args(p)
+    p.add_argument("--hands", type=int, default=20)
+    p.add_argument("--position", help="always play this position")
+    p.add_argument("--seed", type=int)
+    p.add_argument("--explain", choices=["always", "mistakes", "never"], default="always")
+    p.set_defaults(fn=cmd_play)
+
+    p = sub.add_parser("simulate", help="bot-vs-bot simulation with confidence intervals")
+    _table_args(p)
+    p.add_argument("--seats", help="custom line-up, one profile per seat, comma-separated: "
+                   "gto, nit, maniac, station, scared, random (default: run the two standard experiments)")
+    p.add_argument("--hands", type=int, default=40000)
+    p.add_argument("--seed", type=int, default=0)
+    p.set_defaults(fn=cmd_simulate)
+
+    p = sub.add_parser("stats", help="your progress across trainer sessions")
+    p.add_argument("--history", help="path to history.jsonl")
+    p.set_defaults(fn=cmd_stats)
+
+    p = sub.add_parser("export", help="export solutions as JSON (for the web trainer)")
+    p.add_argument("--players", type=int, nargs="+", default=[8, 2])
+    p.add_argument("--stacks", type=float, nargs="+", default=[5, 8, 10, 12, 15, 20])
+    p.add_argument("--ante", type=float, default=0.0)
+    p.add_argument("--out", default="web/solutions.json")
+    p.set_defaults(fn=cmd_export)
+
+    a = ap.parse_args(argv)
+    a.fn(a)
+
+
+if __name__ == "__main__":
+    main()
