@@ -24,6 +24,7 @@ def cmd_build_equity(a):
 
 def cmd_chart(a):
     from .analysis import chart
+    from .notation import to_notation
     from .solver import range_percent, solve
     sol = solve(a.players, a.stack, a.ante)
     pos = sol.config.positions
@@ -33,10 +34,12 @@ def cmd_chart(a):
         c = sol.subgames[o].call[q]
         print(f"{a.position} calling range vs {a.vs} shove ({range_percent(c):.1f}% of hands):")
         print(chart(c))
+        print("Notation:", to_notation(c))
     elif a.position:
         sg = sol.subgames[pos.index(a.position)]
         print(f"{a.position} shoving range when folded to ({range_percent(sg.shove):.1f}% of hands):")
         print(chart(sg.shove))
+        print("Notation:", to_notation(sg.shove))
     else:
         print(f"{'Position':8s} {'shove %':>8s}   calling % by position behind")
         for p, sg in sol.subgames.items():

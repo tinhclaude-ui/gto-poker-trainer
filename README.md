@@ -18,7 +18,8 @@ A game-theory-optimal (GTO) push/fold solver and trainer for **8-handed**
 
 Start with [docs/ALGORITHM.md](docs/ALGORITHM.md) for how it works, with citations,
 [docs/GLOSSARY.md](docs/GLOSSARY.md) for every term, and
-[docs/RESULTS.md](docs/RESULTS.md) for ranges and simulation results.
+[docs/RESULTS.md](docs/RESULTS.md) for ranges and simulation results, and
+[docs/STUDY_GUIDE.md](docs/STUDY_GUIDE.md) for a lesson plan with range tables in standard notation.
 
 ## Quick start
 

@@ -302,6 +302,19 @@ function analyse(s, st) {
            range: cq.call, rangeLabel: `${P[st.hero]} calling range vs ${P[o]} shove: ${rangePct(cq.call).toFixed(1)}% of hands` };
 }
 
+
+function notation(arr) {
+  const inr = n => arr[IDX[n]] >= 0.5, parts = [];
+  const blocks = xs => { const runs = []; let cur = []; for (const x of xs) { if (cur.length && x !== cur[cur.length - 1] - 1) { runs.push(cur); cur = []; } cur.push(x); } if (cur.length) runs.push(cur); return runs; };
+  const pairs = []; for (let r = 12; r >= 0; r--) if (inr(RANKS[r] + RANKS[r])) pairs.push(r);
+  for (const run of blocks(pairs)) { const hi = RANKS[run[0]].repeat(2), lo = RANKS[run[run.length - 1]].repeat(2); parts.push(run[0] === 12 ? lo + "+" : run.length === 1 ? hi : `${hi}-${lo}`); }
+  for (const suit of ["s", "o"]) for (let h = 12; h > 0; h--) {
+    const kick = []; for (let k = h - 1; k >= 0; k--) if (inr(RANKS[h] + RANKS[k] + suit)) kick.push(k);
+    for (const run of blocks(kick)) { const top = RANKS[h] + RANKS[run[0]] + suit, bot = RANKS[h] + RANKS[run[run.length - 1]] + suit;
+      parts.push(run[0] === h - 1 && run.length > 1 ? bot + "+" : run.length === 1 ? top : `${top}-${bot}`); } }
+  return parts.join(", ") || "nothing";
+}
+
 function grade(a, action) {
   const best = Math.max(...Object.values(a.ev)), loss = best - a.ev[action];
   if (a.gto[action] >= 0.5 || loss < 0.02) return ["Correct", "v-good", loss];
@@ -398,6 +411,7 @@ function render() {
     g += `<div class="${i === me ? "me" : ""}" style="background:color-mix(in srgb, var(--red) ${Math.round(v * 100)}%, var(--line))${v > .5 ? ";color:#fff" : ""}" title="${name}: ${(100 * v).toFixed(0)}%">${name}</div>`;
   }
   $("rangebox").innerHTML = `<h2 style="margin-top:14px;font-size:22px">${r.a.rangeLabel}</h2><div class="grid">${g}</div>
+    <p class="muted" style="margin:6px 0 0">${notation(r.a.range)}</p>
     <div class="legend"><span><i style="background:var(--red)"></i>always</span><span><i style="background:color-mix(in srgb,var(--red) 50%,var(--line))"></i>mixed</span><span><i style="background:var(--line)"></i>never</span><span>Outlined: your hand</span></div>`;
 }
 
@@ -471,7 +485,7 @@ function checkQuiz() {
   renderQuiz(true);
   $("q-result").innerHTML = `<p class="verdict ${ev < 0.003 ? "v-good" : ev < 0.015 ? "v-ok" : "v-bad"}">${ev < 0.003 ? "Excellent" : ev < 0.015 ? "Close" : "Needs work"}</p>
     <div class="evs"><div><small>Your range</small><b>${rangePct(qPaint).toFixed(1)}%</b></div><div><small>GTO range</small><b>${rangePct(sp.gto).toFixed(1)}%</b></div><div><small>EV lost per spot</small><b>${ev.toFixed(3)} bb</b></div></div>
-    <p class="muted" style="margin:0">Agreement with GTO frequencies: ${(100 * agree / wsum).toFixed(1)}% of combos. EV lost is averaged over every hand you could hold here, weighted by how often you are dealt it. Paint again or pick another spot.</p>`;
+    <p class="muted" style="margin:0 0 6px">GTO range: ${notation(sp.gto)}</p><p class="muted" style="margin:0">Agreement with GTO frequencies: ${(100 * agree / wsum).toFixed(1)}% of combos. EV lost is averaged over every hand you could hold here, weighted by how often you are dealt it. Paint again or pick another spot.</p>`;
 }
 $("qgrid").addEventListener("pointerdown", e => { const i = e.target.dataset?.i; if (i === undefined) return;
   if (qChecked) { qChecked = false; renderQuiz(false); }
