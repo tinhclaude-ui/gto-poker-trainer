@@ -16,6 +16,9 @@ dev = ["pytest"]
 [project.scripts]
 gtotrainer = "gtotrainer.cli:main"
 
+[tool.setuptools.packages.find]
+include = ["gtotrainer*"]
+
 [tool.setuptools.package-data]
 gtotrainer = ["data/*.npz"]
 

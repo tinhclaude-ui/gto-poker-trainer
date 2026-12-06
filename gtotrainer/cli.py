@@ -87,7 +87,7 @@ def cmd_simulate(a):
     from .table import simulate
     prof = profiles()
     cfg = TableConfig(a.players, a.stack, a.ante)
-    note = ("\nbb/100 = big blinds won per 100 hands. ±95% CI = 1.96 standard errors / sqrt(hands): if the CI "
+    note = ("\nbb/100 = big blinds won per 100 hands. ±95% CI = 1.96 × standard deviation ÷ √hands: if the CI "
             "excludes 0 the result is statistically significant at the 5% level. 'EV' columns replace each "
             "all-in's actual outcome by equity × pot (same expected value, far less luck).")
     if a.seats:
@@ -129,7 +129,12 @@ def cmd_export(a):
             out[f"{players}max_{st:g}"] = as_dict(solve(players, st, a.ante))
             print(f"solved {players}-max {st:g} bb", file=sys.stderr)
     Path(a.out).write_text(json.dumps(out, separators=(",", ":")))
-    print(f"wrote {a.out}")
+    from .equity import load_tables
+    E, _ = load_tables()
+    eq_path = Path(a.out).with_name("equity.json")
+    eq_path.write_text(json.dumps({"classes": CLASS_NAMES, "equity": [[round(float(x), 4) for x in row] for row in E]},
+                                  separators=(",", ":")))
+    print(f"wrote {a.out} and {eq_path}")
 
 
 def main(argv=None):
