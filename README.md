@@ -6,7 +6,7 @@ A game-theory-optimal (GTO) push/fold solver and trainer for **8-handed**
 * **Solver:** Counterfactual Regret Minimisation (CFR+) computes the Nash
   equilibrium shove and call frequencies for all 169 starting hands in every
   seat, at any stack depth, and verifies them with exact best responses
-  (exploitability ≈ 0.003 milli-big-blinds per hand).
+  (exploitability ≈ 0.002 milli-big-blinds per hand).
 * **EV for every hand:** the expected value in big blinds of shoving, calling and
   folding, built from a Monte Carlo equity table of all 169×169 preflop
   matchups with card removal included.
@@ -35,11 +35,11 @@ A trainer hand looks like this:
 --- Hand 4: you are BB with Qh5d (Q5o) ---
 Action: UTG folds, UTG+1 folds, LJ folds, HJ folds, CO folds, BTN folds, SB shoves
 SB is all-in. Call or fold? [s/f/q] s
-Grade: Mistake.  EV(call) = -1.79 bb, best = fold (-1.00 bb), EV lost = 0.79 bb.  GTO: call 0%, fold 100%.
+Grade: Mistake.  EV(call) = -1.78 bb, best = fold (-1.00 bb), EV lost = 0.78 bb.  GTO: call 0%, fold 100%.
 SB's GTO shoving range is 58.4% of hands.
 Pot odds: calling costs 9.00 bb more to win a final pot of 20.00 bb, so you need equity ≥ 45.0%.
 Your equity vs that range (blockers included) is 41.1%.
-EV(call) = 0.411×20.00 − 10 = -1.79 bb; EV(fold) = -1.00 bb.
+EV(call) = 0.411×20.00 − 10 = -1.78 bb; EV(fold) = -1.00 bb.
 ```
 
 ## Commands
@@ -55,7 +55,8 @@ EV(call) = 0.411×20.00 − 10 = -1.79 bb; EV(fold) = -1.00 bb.
 | `exploit --vs station` | Best response to a leaky player type: how to deviate from GTO and what it is worth. |
 | `convergence [--svg out.svg]` | Exploitability vs iterations for vanilla CFR and CFR+. |
 | `export` | Write solutions as JSON for the web trainer. |
-| `build-equity [--samples 20000]` | Rebuild the equity table (about 3 minutes on 4 cores). |
+| `python scripts/make_docs.py` | Regenerate docs/RESULTS.md and the study-guide range tables. |
+| `build-equity [--samples 100000]` | Rebuild the equity table (about 17 minutes on 4 cores). |
 
 All commands accept `--players` (2–9), `--stack` (bb) and `--ante` (bb).
 
@@ -73,8 +74,8 @@ python -m http.server -d web 8000    # then open http://localhost:8000
 ## How it works, briefly
 
 1. **Equity.** `evaluator.py` scores 7-card hands with numpy bit masks.
-   `equity.py` samples 20,000 random boards per class pair, with a standard
-   error of 0.35 percentage points or less.
+   `equity.py` samples 100,000 random boards per class pair, with a standard
+   error of 0.16 percentage points or less.
 2. **EV.** For each hand, EV(fold) = −posted, EV(call) = equity × pot − stack, and
    EV(shove) = P(all fold) × dead money + Σ P(player q calls) × (equity vs q's calling range × pot − stack).
 3. **Equilibrium.** `solver.py` runs CFR+ [Zinkevich et al. 2007; Tammelin

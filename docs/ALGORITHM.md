@@ -96,10 +96,10 @@ probability that i wins the all-in, counting a split pot as half:
     E[i, j] = P(i wins) + ½ · P(tie)
 
 It is estimated by **Monte Carlo simulation** [15]: for each of the
-14,196 class pairs, draw 20,000 random non-overlapping combo pairs and random
+14,196 class pairs, draw 100,000 random non-overlapping combo pairs and random
 boards, then average the outcomes. Each estimate is a sample mean of values
 between 0 and 1 with variance at most ¼, so its **standard error** is at most
-√(0.25 / 20,000) ≈ 0.35 percentage points. Two symmetries hold exactly and
+√(0.25 / 100,000) ≈ 0.16 percentage points. Two symmetries hold exactly and
 are enforced: `E[i, i] = 0.5` and `E[j, i] = 1 − E[i, j]`. The tests check
 well-known equities such as AA vs KK ≈ 82% and AKs vs QQ ≈ 46%.
 
@@ -218,8 +218,8 @@ equilibrium [5, 11]. It is reported in **milli-big-blinds per hand**
 | Table | Stack | Iterations | Exploitability |
 |---|---|---|---|
 | Heads-up | 10 bb | 3,000 | < 0.001 mbb/hand |
-| 8-handed | 10 bb | 500 | 0.048 mbb/hand |
-| 8-handed | 10 bb | 3,000 | 0.003 mbb/hand |
+| 8-handed | 10 bb | 500 | 0.051 mbb/hand |
+| 8-handed | 10 bb | 3,000 | 0.002 mbb/hand |
 
 **CFR vs CFR+.** `python -m gtotrainer convergence --svg docs/convergence.svg`
 runs both variants on the 8-handed, 10 bb game and records the exploitability of
@@ -229,15 +229,15 @@ the average strategy (worst sub-game) as iterations increase:
 
 | Iterations | Vanilla CFR (mbb/hand) | CFR+ (mbb/hand) |
 |---|---|---|
-| 1 | 1786 | 671 |
-| 10 | 438 | 59 |
-| 109 | 91.1 | 0.88 |
-| 994 | 12.8 | 0.0157 |
-| 3,000 | 4.28 | 0.0031 |
+| 1 | 1,786 | 666 |
+| 9 | 467 | 69 |
+| 109 | 91.3 | 0.86 |
+| 994 | 12.8 | 0.017 |
+| 3,000 | 4.29 | 0.0024 |
 
 Both get better with more iterations, but CFR+ gets better much faster. From about 100 to about
 1,000 iterations, vanilla CFR's exploitability falls about 7× and CFR+'s
-about 56×. After 3,000 iterations CFR+ is about 1,000 times closer to equilibrium.
+about 51×. After 3,000 iterations CFR+ is about 1,800 times closer to equilibrium.
 The theory only guarantees O(1/√T) for both [5, 7]. In practice CFR+ usually does far
 better, which is why it became the method of choice [7, 8].
 
@@ -267,7 +267,7 @@ With these choices the game separates into independent sub-games, one per
 opener ("folded to the CO; CO shoves or folds; BTN, SB, BB call or fold in turn").
 Each sub-game is one opener against callers who never interact with each other.
 The exploitability check in §7 runs on every sub-game, and all of them reach
-about 0.003 mbb/hand, so the computed profile is an equilibrium of the modelled game.
+about 0.002 mbb/hand, so the computed profile is an equilibrium of the modelled game.
 Ganzfried & Sandholm [10] used the same verify-with-best-responses approach
 for 3-player jam/fold, and Pluribus [17] showed CFR-based strategies working
 in 6-player No-Limit Hold'em in practice.
@@ -354,7 +354,7 @@ push/fold tools or are clearly labelled:
 5. **Chip EV, not ICM.** In tournaments, chips aren't worth a fixed amount of
    money. The **Independent Chip Model** [14] converts stacks into prize equity
    and would tighten calling ranges near the money.
-6. **Monte Carlo equities** have about 0.35 percentage points of standard error per
+6. **Monte Carlo equities** have about 0.16 percentage points of standard error per
    class pair. This only matters for hands right at the edge of a range,
    which by definition have almost equal EV for both actions.
 7. **Hand classes, not combos.** All combos of a class share a strategy. EVs

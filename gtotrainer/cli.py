@@ -166,8 +166,8 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p = sub.add_parser("build-equity", help="(re)compute the 169x169 preflop equity table")
-    p.add_argument("--samples", type=int, default=20000)
-    p.add_argument("--seed", type=int, default=1)
+    p.add_argument("--samples", type=int, default=100000)
+    p.add_argument("--seed", type=int, default=7)
     p.set_defaults(fn=cmd_build_equity)
 
     p = sub.add_parser("chart", help="show equilibrium ranges")

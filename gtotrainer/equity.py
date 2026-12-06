@@ -5,8 +5,8 @@ the flop and all five board cards are dealt, counting a tie as half a win.
 
 It is estimated by Monte Carlo: for each pair of classes we draw random
 non-overlapping concrete combos (so card removal is respected) and random
-boards from the remaining 48 cards. With the default 20,000 samples per pair
-the standard error of each entry is at most about 0.35 percentage points.
+boards from the remaining 48 cards. With the default 100,000 samples per pair
+the standard error of each entry is at most about 0.16 percentage points.
 Exact symmetries are enforced: E[i, i] = 0.5 and E[j, i] = 1 - E[i, j].
 
 The table ships precomputed in gtotrainer/data/equity_169.npz; rebuild it with
@@ -69,7 +69,7 @@ def _work(args):
     return [(i, j, matchup_equity(i, j, n, seed * 100_003 + i * 211 + j)) for i, j in pairs]
 
 
-def build_equity_table(samples: int = 20_000, seed: int = 1, workers: int | None = None, progress=True) -> np.ndarray:
+def build_equity_table(samples: int = 100_000, seed: int = 1, workers: int | None = None, progress=True) -> np.ndarray:
     pairs = [(i, j) for i in range(N_CLASSES) for j in range(i + 1, N_CLASSES)]
     chunks = [pairs[k:k + 200] for k in range(0, len(pairs), 200)]
     E = np.full((N_CLASSES, N_CLASSES), 0.5)

@@ -15,17 +15,18 @@ Terms are defined in [GLOSSARY.md](GLOSSARY.md).
 The fewer players left behind you, the less likely someone has a hand that beats
 yours, so the wider you can shove. Learn the opening ranges first.
 
+<!-- open-tables -->
 #### 5 bb, folded to you: shove these
 
 | Seat | % of hands | Range |
 |---|---|---|
 | UTG | 18.4% | 22+, A3s+, K9s+, QTs+, J9s+, T9s, A9o+, KJo+ |
-| UTG+1 | 20.8% | 22+, A2s+, K9s+, Q9s+, J9s+, T9s, A7o+, KJo+ |
+| UTG+1 | 20.9% | 22+, A2s+, K9s+, Q9s+, J9s+, T9s, A7o+, KJo+ |
 | LJ | 24.6% | 22+, A2s+, K9s+, Q9s+, J9s+, T9s, 98s, A5o+, KTo+, QJo |
-| HJ | 29.6% | 22+, A2s+, K7s+, Q9s+, J9s+, T8s+, 98s, A2o+, KTo+, QTo+, JTo |
-| CO | 32.7% | 22+, A2s+, K5s+, Q8s+, J8s+, T8s+, 97s+, 87s, A2o+, K9o+, QTo+, JTo |
-| BTN | 41.1% | 22+, A2s+, K2s+, Q5s+, J7s+, T7s+, 97s+, 87s, 76s, A2o+, K5o+, Q9o+, J9o+ |
-| SB | 72.2% | 22+, A2s+, K2s+, Q2s+, J2s+, T2s+, 94s+, 84s+, 74s+, 64s+, 53s+, 43s, A2o+, K2o+, Q2o+, J3o+, T6o+, 96o+, 86o+, 76o |
+| HJ | 29.9% | 22+, A2s+, K7s+, Q9s+, J9s+, T8s+, 98s, A2o+, KTo+, QTo+, JTo |
+| CO | 32.6% | 22+, A2s+, K5s+, Q8s+, J8s+, T8s+, 98s, 87s, A2o+, K9o+, QTo+, JTo |
+| BTN | 40.7% | 22+, A2s+, K2s+, Q5s+, J7s+, T7s+, 97s+, 87s, 76s, A2o+, K5o+, Q9o+, J9o+ |
+| SB | 71.6% | 22+, A2s+, K2s+, Q2s+, J2s+, T2s+, 94s+, 84s+, 74s+, 64s+, 53s+, 43s, A2o+, K2o+, Q2o+, J3o+, T6o+, 97o+, 86o+, 76o |
 
 #### 10 bb, folded to you: shove these
 
@@ -33,23 +34,25 @@ yours, so the wider you can shove. Learn the opening ranges first.
 |---|---|---|
 | UTG | 10.8% | 66+, A9s+, KTs+, QTs+, JTs, AJo+, KQo |
 | UTG+1 | 13.0% | 55+, A8s+, K9s+, Q9s+, J9s+, T9s, AJo+, KQo |
-| LJ | 15.4% | 44+, A7s+, A5s, K9s+, Q9s+, J9s+, T9s, ATo+, KJo+ |
-| HJ | 19.8% | 22+, A4s+, K9s+, Q9s+, J9s+, T8s+, 98s, A9o+, KJo+, QJo |
+| LJ | 15.3% | 44+, A7s+, A5s, K9s+, Q9s+, J9s+, T9s, ATo+, KQo |
+| HJ | 19.5% | 22+, A4s+, K9s+, Q9s+, J9s+, T9s, 98s, A9o+, KJo+, QJo |
 | CO | 24.9% | 22+, A2s+, K9s+, Q9s+, J8s+, T8s+, 98s, 87s, A7o+, A5o, KJo+, QJo, JTo |
-| BTN | 32.6% | 22+, A2s+, K5s+, Q8s+, J8s+, T7s+, 97s+, 86s+, 76s, A2o+, KTo+, QTo+, JTo |
+| BTN | 32.5% | 22+, A2s+, K5s+, Q8s+, J8s+, T7s+, 97s+, 86s+, 76s, A2o+, KTo+, QTo+, JTo |
 | SB | 58.4% | 22+, A2s+, K2s+, Q2s+, J3s+, T4s+, 95s+, 84s+, 74s+, 64s+, 53s+, 43s, A2o+, K2o+, Q7o+, J8o+, T8o+, 97o+, 87o, 76o |
 
 #### 15 bb, folded to you: shove these
 
 | Seat | % of hands | Range |
 |---|---|---|
-| UTG | 7.1% | TT+, 77, ATs+, A5s-A4s, KJs+, QJs, AQo+ |
-| UTG+1 | 8.9% | 99+, 77-66, ATs+, A5s-A4s, KTs+, QTs+, JTs, AQo+ |
-| LJ | 10.2% | 55+, A9s+, KTs+, QTs+, JTs, AQo+, KQo |
+| UTG | 7.2% | TT+, ATs+, A5s-A3s, KJs+, QJs, AQo+ |
+| UTG+1 | 9.0% | 88+, 66, ATs+, A5s-A4s, KTs+, QTs+, JTs, AQo+ |
+| LJ | 10.6% | 55+, A9s+, A5s, KTs+, QTs+, JTs, AJo+ |
 | HJ | 13.8% | 44+, A8s+, K9s+, Q9s+, J9s+, T9s, AJo+, KQo |
-| CO | 18.4% | 22+, A4s+, K9s+, Q9s+, J9s+, T9s, 98s, ATo+, KJo+, QJo |
-| BTN | 26.7% | 22+, A2s+, K9s+, K7s, Q9s+, J8s+, T8s+, 98s, 87s, A7o+, A5o, KTo+, QTo+, JTo |
-| SB | 45.6% | 22+, A2s+, K2s+, Q5s+, J5s+, T6s+, 96s+, 85s+, 75s+, 64s+, 54s, A2o+, K6o+, Q9o+, J9o+, T8o+, 98o |
+| CO | 18.6% | 22+, A4s+, K9s+, Q9s+, J9s+, T9s, 98s, ATo+, KJo+, QJo |
+| BTN | 26.6% | 22+, A2s+, K9s+, K7s, Q9s+, J8s+, T8s+, 98s, 87s, A7o+, A5o, KTo+, QTo+, JTo |
+| SB | 45.7% | 22+, A2s+, K2s+, Q4s+, J6s+, T6s+, 96s+, 85s+, 75s+, 64s+, 54s, A2o+, K6o+, Q9o+, J9o+, T8o+, 98o |
+
+<!-- /open-tables -->
 
 **What to notice**
 
@@ -60,7 +63,7 @@ yours, so the wider you can shove. Learn the opening ranges first.
 * Suited hands and connectors appear before offsuit hands of the same rank because
   they have more equity when called.
 * Boundary hands are nearly indifferent: their EV for shoving and folding is within a
-  few hundredths of a big blind. Isolated gaps such as `TT+, 77` at 15 bb UTG
+  few hundredths of a big blind. Isolated gaps such as `88+, 66` at 15 bb UTG+1
   are within the Monte Carlo noise (see ALGORITHM.md §12). Treat the edges as
   mixed, not as hard rules.
 
@@ -73,16 +76,17 @@ The shover gets fold equity. The caller doesn't: you only win at showdown. So
 calling ranges are much tighter than shoving ranges, and they depend on *who*
 shoved.
 
+<!-- call-tables -->
 #### 10 bb, big blind facing a shove: call these
 
 | Shover | % of hands | BB calls with |
 |---|---|---|
-| UTG | 6.3% | 77+, AJs+, AQo+ |
+| UTG | 6.2% | 77+, AJs+, AQo+ |
 | UTG+1 | 8.3% | 66+, ATs+, KQs, AJo+ |
 | LJ | 10.0% | 55+, A9s+, KQs, ATo+ |
 | HJ | 13.1% | 44+, A7s+, KJs+, A9o+, KQo |
 | CO | 16.9% | 33+, A4s+, KTs+, QJs, A8o+, KJo+ |
-| BTN | 23.8% | 22+, A2s+, K9s+, QTs+, A4o+, KTo+, QJo |
+| BTN | 24.1% | 22+, A2s+, K9s+, QTs+, JTs, A4o+, KTo+, QJo |
 | SB | 37.3% | 22+, A2s+, K2s+, Q7s+, J8s+, T9s, A2o+, K5o+, Q9o+, JTo |
 
 #### 10 bb, small blind facing a shove: call these
@@ -91,10 +95,12 @@ shoved.
 |---|---|---|
 | UTG | 5.9% | 88+, AJs+, AQo+ |
 | UTG+1 | 7.8% | 77+, ATs+, KQs, AJo+ |
-| LJ | 8.3% | 66+, ATs+, KQs, AJo+ |
+| LJ | 8.4% | 66+, ATs+, KQs, AJo+ |
 | HJ | 11.9% | 44+, A8s+, KJs+, ATo+, KQo |
-| CO | 15.2% | 33+, A7s+, A5s, KTs+, A8o+, KQo |
-| BTN | 20.1% | 33+, A2s+, KTs+, QTs+, A5o+, KJo+ |
+| CO | 15.0% | 33+, A7s+, A5s, KTs+, A8o+, KQo |
+| BTN | 19.4% | 33+, A2s+, KTs+, QJs, A6o+, KJo+ |
+
+<!-- /call-tables -->
 
 **What to notice**
 
@@ -115,7 +121,7 @@ and action that cost you the most EV. Then run
 `python -m gtotrainer play --focus leaks`, which deals more of the spots you get
 wrong. In the web trainer, choose **Drill: My leaks**. The simulator shows
 which leaks cost the most at a GTO table (docs/RESULTS.md): calling too
-wide (about −22 bb/100) and shoving too wide (about −14 bb/100) are far more
+wide (about −21 bb/100) and shoving too wide (about −13 bb/100) are far more
 expensive than playing a little too tight (about −3.5 bb/100).
 
 ## Lesson 4: Read the math, not just the answer
