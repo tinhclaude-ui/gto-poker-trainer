@@ -116,6 +116,13 @@ def cmd_simulate(a):
     print(note)
 
 
+def cmd_exploit(a):
+    from .exploit import report
+    from .solver import TableConfig
+    from .strategies import profiles
+    print(report(TableConfig(a.players, a.stack, a.ante), profiles()[a.vs]))
+
+
 def cmd_stats(a):
     from .trainer import HISTORY, load_history, summarise
     print(summarise(load_history(Path(a.history) if a.history else HISTORY)))
@@ -180,6 +187,11 @@ def main(argv=None):
     p.add_argument("--hands", type=int, default=40000)
     p.add_argument("--seed", type=int, default=0)
     p.set_defaults(fn=cmd_simulate)
+
+    p = sub.add_parser("exploit", help="best response (max-EV adjustments) vs a leaky player type")
+    _table_args(p)
+    p.add_argument("--vs", required=True, choices=["nit", "maniac", "station", "scared", "random"])
+    p.set_defaults(fn=cmd_exploit)
 
     p = sub.add_parser("stats", help="your progress across trainer sessions")
     p.add_argument("--history", help="path to history.jsonl")

@@ -172,3 +172,40 @@ gives away 63 bb/100, and the loose Maniac collects a large share of it because
 it gets involved most often. Every GTO seat is clearly profitable. This shows that in
 multiplayer games who profits depends on the line-up. Experiment 1 above is the clean test of
 the equilibrium property.
+
+## Exploiting leaky opponents
+
+GTO is the baseline. Once you know an opponent's leak, the best response earns more. `python -m gtotrainer exploit --vs <profile>` lists the spots where the max-EV range differs from GTO:
+
+```
+Best response vs Calling station (GTO shoves, calls top 45%), 8-handed, 10 bb
+Spot                      GTO range  Exploit range  EV gain (bb)
+UTG open                      10.8%          27.3%         0.181
+UTG+1 open                    13.0%          27.3%         0.164
+LJ open                       15.4%          27.3%         0.121
+CO vs LJ shove                 8.2%           7.5%         0.000
+HJ open                       19.8%          27.6%         0.089
+CO open                       24.9%          29.7%         0.058
+BTN open                      32.6%          30.3%         0.030
+BB vs BTN shove               23.8%          23.1%         0.000
+SB open                       58.4%          46.0%         0.021
+EV gain = extra bb per occurrence of the spot from playing the exploit range instead of GTO.
+```
+
+```
+Best response vs Nit (shoves top 8%, calls top 5%), 8-handed, 10 bb
+Spot                      GTO range  Exploit range  EV gain (bb)
+UTG open                      10.8%          17.9%         0.007
+UTG+1 vs UTG shove             5.9%           4.2%         0.007
+LJ vs UTG shove                5.9%           4.2%         0.007
+HJ vs UTG shove                5.9%           4.2%         0.007
+CO vs UTG shove                5.9%           4.2%         0.007
+BTN vs UTG shove               5.8%           4.2%         0.006
+SB vs UTG shove                5.9%           4.2%         0.003
+BB vs UTG shove                6.3%           5.6%         0.004
+UTG+1 open                    13.0%          29.0%         0.023
+LJ vs UTG+1 shove              6.8%           4.2%         0.020
+HJ vs UTG+1 shove              6.3%           4.2%         0.013
+CO vs UTG+1 shove              6.0%           4.2%         0.008
+```
+

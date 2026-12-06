@@ -310,7 +310,14 @@ These patterns show up in the solved charts (`python -m gtotrainer chart`):
 * **GTO is a baseline, not a read.** It guarantees you can't be exploited
   heads-up and loses nothing to deviations at a GTO table. Against a specific
   opponent who calls too much or too little, an exploitative adjustment earns
-  more. The trainer teaches the baseline first.
+  more. The trainer teaches the baseline first. `python -m gtotrainer exploit --vs station`
+  then shows the **best response** to a specific player type: the max-EV range
+  in every spot against those exact strategies, and how many bb per spot the
+  adjustment gains over GTO. Against calling stations, value-shove wider from early
+  position (UTG goes from about 11% to 27%), because callers with weak ranges pay off
+  your strong hands. Against nits, steal wider and call tighter. The test suite
+  checks that the best response never does worse than GTO and gains nothing
+  against GTO opponents. That is the equilibrium property again.
 
 ## 12. Approximations and limits
 
