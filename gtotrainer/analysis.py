@@ -61,6 +61,11 @@ def open_decision(sol: Solution, pos: int, cls: int) -> Decision:
         through *= 1 - pc
     lines.append(f"If you shove, everyone folds {100*through:.1f}% of the time and you win "
                  f"{posted.sum() - posted[pos]:.2f} bb of blinds/antes.")
+    be = (cfg.stack - posted[pos]) / (cfg.stack + posted.sum() - posted[pos])
+    lines.append(f"Break-even for a pure bluff (a hand that never wins when called): everyone must fold "
+                 f"{100*be:.1f}% of the time = {cfg.stack - posted[pos]:.2f} risked ÷ ({cfg.stack - posted[pos]:.2f} risked + "
+                 f"{posted.sum() - posted[pos]:.2f} to win). "
+                 f"Below that, the shove needs equity when called to make up the difference.")
     for name, p, eq, pot in parts:
         if p >= 0.005:
             lines.append(f"  {name} calls {100*p:.1f}% of the time (range {range_percent(sg.call[names.index(name)]):.1f}% of hands); "

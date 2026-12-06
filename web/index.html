@@ -280,6 +280,8 @@ function analyse(s, st) {
       through *= 1 - pc;
     }
     lines.push(`If you shove, everyone folds ${pct(through)} of the time and you pick up ${(D - post[st.hero]).toFixed(2)} bb.`);
+    const be = (S - post[st.hero]) / (S + D - post[st.hero]);
+    lines.push(`A pure bluff breaks even if everyone folds ${pct(be)} of the time (risk ÷ (risk + reward)). ${through >= be ? "Fold equity alone covers it here." : "Fold equity alone falls short, so your equity when called has to make up the rest."}`);
     for (const [qn, p, eq, pot, rp] of parts) if (p >= 0.005)
       lines.push(`${qn} calls ${pct(p)} of the time (range ${rp.toFixed(1)}%). Your equity vs that range is ${pct(eq)}, so when called: ${eq.toFixed(3)} × ${pot.toFixed(1)} − ${S} = ${f2(eq * pot - S)} bb.`);
     lines.push(`EV(shove) = Σ probability × payoff = ${f2(sg.ev_shove[i])} bb.`);
