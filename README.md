@@ -52,6 +52,7 @@ EV(call) = 0.411×20.00 − 10 = -1.79 bb; EV(fold) = -1.00 bb.
 | `table --position SB` | EV of shove and fold for all 169 hands, sorted. |
 | `simulate [--hands 40000] [--seats gto,nit,...]` | Bot simulations with confidence intervals. |
 | `exploit --vs station` | Best response to a leaky player type: how to deviate from GTO and what it is worth. |
+| `convergence [--svg out.svg]` | Exploitability vs iterations for vanilla CFR and CFR+. |
 | `export` | Write solutions as JSON for the web trainer. |
 | `build-equity [--samples 20000]` | Rebuild the equity table (about 3 minutes on 4 cores). |
 

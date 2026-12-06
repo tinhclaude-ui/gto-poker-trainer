@@ -96,6 +96,7 @@ class SubgameSolution:
     caller_reach: dict[int, np.ndarray]   # opener class distribution seen by caller (unnormalised)
     exploitability: float = 0.0       # sum over players of best-response gain (bb/hand)
     iterations: int = 0
+    trace: list = field(default_factory=list)  # (iteration, exploitability) checkpoints
 
 
 @dataclass
@@ -154,7 +155,17 @@ class SubgameSolver:
         return v_call, v_fold
 
     # --- CFR+ ------------------------------------------------------------------------------
-    def solve(self, iterations: int = 3000) -> SubgameSolution:
+    def solve(self, iterations: int = 3000, variant: str = "cfr+", trace_at=()) -> SubgameSolution:
+        """Run CFR+ (default) or vanilla CFR for `iterations` iterations.
+
+        variant "cfr+": regret matching+ (regrets floored at 0), alternating updates,
+                        linear averaging (iteration t weighted by t)  [Tammelin 2014]
+        variant "cfr":  plain regret matching, simultaneous updates,
+                        uniform averaging                              [Zinkevich et al. 2007]
+        trace_at: iterations at which to record exploitability of the average strategy
+                  (stored in the result's `trace` attribute as (t, exploitability) pairs).
+        """
+        plus = variant == "cfr+"
         n = N_CLASSES
         R_s = np.zeros((n, 2))   # regrets for [fold, shove]
         R_c = {q: np.zeros((n, 2)) for q in self.callers}  # [fold, call]
@@ -162,6 +173,8 @@ class SubgameSolver:
         avg_c = {q: np.zeros(n) for q in self.callers}
         cur_c = {q: np.full(n, 0.5) for q in self.callers}
         cur_s = np.full(n, 0.5)
+        floor = (lambda R: np.maximum(R, 0)) if plus else (lambda R: R)
+        trace, trace_at = [], set(trace_at)
 
         def rm(R):
             pos = np.maximum(R, 0)
@@ -171,29 +184,36 @@ class SubgameSolver:
         for t in range(1, iterations + 1):
             # opener update
             cur_s = rm(R_s)
+            old_s = cur_s
             ev_sh = self.opener_values(cur_s, cur_c)
             ev_f = -self.posted[self.p]
             v = cur_s * ev_sh + (1 - cur_s) * ev_f
-            R_s = np.maximum(R_s + np.stack([ev_f - v, ev_sh - v], axis=1), 0)
-            cur_s = rm(R_s)
-            # callers update in order (each sees the current opener strategy)
+            R_s = floor(R_s + np.stack([ev_f - v, ev_sh - v], axis=1))
+            if plus:
+                cur_s = rm(R_s)  # alternating: callers respond to the updated opener
+            # callers update in order
             reach = self.caller_reach(cur_s, cur_c)
             for q in self.callers:
                 cur_c[q] = rm(R_c[q])
                 vc, vf = self.caller_values(reach[q], q)
                 v = cur_c[q] * vc + (1 - cur_c[q]) * vf
-                R_c[q] = np.maximum(R_c[q] + np.stack([vf - v, vc - v], axis=1), 0)
-                cur_c[q] = rm(R_c[q])
-                reach = self.caller_reach(cur_s, cur_c)
-            # linear averaging (CFR+)
-            avg_s += t * cur_s
+                R_c[q] = floor(R_c[q] + np.stack([vf - v, vc - v], axis=1))
+                if plus:
+                    cur_c[q] = rm(R_c[q])
+                    reach = self.caller_reach(cur_s, cur_c)
+            w = t if plus else 1.0
+            avg_s += w * (cur_s if plus else old_s)
             for q in self.callers:
-                avg_c[q] += t * cur_c[q]
-            wsum += t
+                avg_c[q] += w * cur_c[q]
+            wsum += w
+            if t in trace_at:
+                trace.append((t, self.package(avg_s / wsum, {q: avg_c[q] / wsum for q in self.callers}).exploitability))
 
         s = avg_s / wsum
         c = {q: avg_c[q] / wsum for q in self.callers}
-        return self.package(s, c, iterations)
+        sol = self.package(s, c, iterations)
+        sol.trace = trace
+        return sol
 
     def package(self, s, c, iterations=0) -> SubgameSolution:
         ev_sh = self.opener_values(s, c)

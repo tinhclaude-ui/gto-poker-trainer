@@ -50,3 +50,14 @@ def test_ev_bounds(max8):
     for sg in max8.subgames.values():
         assert np.all(sg.ev_shove <= 1.5 + 1e-9 + 10)  # can't win more than the pot
         assert np.all(sg.ev_shove >= -10 - 1e-9)
+
+
+def test_cfr_plus_beats_vanilla_cfr():
+    from gtotrainer.equity import load_tables
+    from gtotrainer.solver import SubgameSolver, TableConfig
+    E, W = load_tables()
+    cfg = TableConfig(8, 10.0)
+    plus = SubgameSolver(cfg, 5, E, W).solve(300, "cfr+", [10, 300]).trace
+    vanilla = SubgameSolver(cfg, 5, E, W).solve(300, "cfr", [10, 300]).trace
+    assert plus[-1][1] < plus[0][1]          # converging
+    assert plus[-1][1] < vanilla[-1][1] / 10  # and much faster than vanilla CFR

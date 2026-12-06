@@ -123,6 +123,18 @@ def cmd_exploit(a):
     print(report(TableConfig(a.players, a.stack, a.ante), profiles()[a.vs]))
 
 
+def cmd_convergence(a):
+    from .convergence import run, to_svg
+    curves = run(a.players, a.stack, a.ante, a.iterations)
+    print(f"{'iteration':>9s} {'CFR mbb/hand':>14s} {'CFR+ mbb/hand':>14s}")
+    plus = dict(curves["cfr+"])
+    for t, e in curves["cfr"]:
+        print(f"{t:9d} {e*1000:14.4f} {plus[t]*1000:14.4f}")
+    if a.svg:
+        Path(a.svg).write_text(to_svg(curves, f"Exploitability vs iterations ({a.players}-handed, {a.stack:g} bb)"))
+        print(f"wrote {a.svg}")
+
+
 def cmd_stats(a):
     from .trainer import HISTORY, load_history, summarise
     print(summarise(load_history(Path(a.history) if a.history else HISTORY)))
@@ -194,6 +206,12 @@ def main(argv=None):
     _table_args(p)
     p.add_argument("--vs", required=True, choices=["nit", "maniac", "station", "scared", "random"])
     p.set_defaults(fn=cmd_exploit)
+
+    p = sub.add_parser("convergence", help="exploitability vs iterations, CFR vs CFR+")
+    _table_args(p)
+    p.add_argument("--iterations", type=int, default=3000)
+    p.add_argument("--svg", help="also write an SVG plot to this path")
+    p.set_defaults(fn=cmd_convergence)
 
     p = sub.add_parser("stats", help="your progress across trainer sessions")
     p.add_argument("--history", help="path to history.jsonl")

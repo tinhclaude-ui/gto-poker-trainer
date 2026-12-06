@@ -221,6 +221,26 @@ equilibrium [5, 11]. It is reported in **milli-big-blinds per hand**
 | 8-handed | 10 bb | 500 | 0.048 mbb/hand |
 | 8-handed | 10 bb | 3,000 | 0.003 mbb/hand |
 
+**CFR vs CFR+.** `python -m gtotrainer convergence --svg docs/convergence.svg`
+runs both variants on the 8-handed, 10 bb game and records the exploitability of
+the average strategy (worst sub-game) as iterations increase:
+
+![Exploitability vs iterations](convergence.svg)
+
+| Iterations | Vanilla CFR (mbb/hand) | CFR+ (mbb/hand) |
+|---|---|---|
+| 1 | 1786 | 671 |
+| 10 | 438 | 59 |
+| 109 | 91.1 | 0.88 |
+| 994 | 12.8 | 0.0157 |
+| 3,000 | 4.28 | 0.0031 |
+
+Both get better with more iterations, but CFR+ gets better much faster. From about 100 to about
+1,000 iterations, vanilla CFR's exploitability falls about 7× and CFR+'s
+about 56×. After 3,000 iterations CFR+ is about 1,000 times closer to equilibrium.
+The theory only guarantees O(1/√T) for both [5, 7]. In practice CFR+ usually does far
+better, which is why it became the method of choice [7, 8].
+
 For comparison, Bowling et al. [11] called heads-up limit Hold'em
 "essentially weakly solved" at 0.986 mbb/hand. This model's game is much
 smaller, so it can be solved far more precisely. Those numbers measure
