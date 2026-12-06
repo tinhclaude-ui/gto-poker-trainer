@@ -70,6 +70,16 @@ button:disabled{opacity:.4;cursor:default}
 .grid div.me{outline:3px solid var(--red);outline-offset:-1px;z-index:1}
 .legend{display:flex;gap:14px;font-size:13px;color:var(--mute);margin-top:6px;flex-wrap:wrap}
 .legend i{display:inline-block;width:12px;height:12px;border-radius:2px;vertical-align:-1px;margin-right:4px}
+.quiz{max-width:1240px;margin:auto;padding:0 max(4vw,16px) 28px}
+.quiz .grid{max-width:560px;user-select:none;touch-action:none}
+.quiz .grid div{cursor:pointer}
+.quiz .grid div.on{background:var(--red);color:#fff}
+.quiz .grid div.miss{background:color-mix(in srgb,var(--warn) 70%,var(--line));color:#14201a}
+.quiz .grid div.extra{background:#6b1420;color:#fff;text-decoration:line-through}
+.quiz .grid div.hit{background:var(--mint);color:#fff}
+.quizrow{display:grid;grid-template-columns:minmax(0,560px) minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:800px){.quizrow{grid-template-columns:minmax(0,1fr)}}
+.qsel select{background:var(--panel);color:var(--ink);border-color:var(--line)}
 .stats{max-width:1240px;margin:auto;padding:0 max(4vw,16px) 28px}
 .figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:10px;margin:8px 0 14px}
 .figs div{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
@@ -96,6 +106,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
   <div class="cfg">
     <label for="cfg-players">Table<select id="cfg-players"><option value="8">8-handed</option><option value="2">Heads-up</option></select></label>
     <label for="cfg-stack">Stacks<select id="cfg-stack"><option>5</option><option>8</option><option selected>10</option><option>12</option><option>15</option><option>20</option></select></label>
+    <label for="cfg-ante">Ante<select id="cfg-ante"><option value="0">None</option><option value="0.125">12.5% of BB</option></select></label>
     <label for="cfg-pos">Your seat<select id="cfg-pos"><option value="">Random</option></select></label>
   </div>
 </div></header>
@@ -116,6 +127,25 @@ td.n,th.n{text-align:right;white-space:nowrap}
     <div id="rangebox"></div>
   </section>
 </main>
+<section class="quiz" id="quiz">
+  <h2>Range quiz</h2>
+  <p class="muted">Paint the range you think GTO plays in this spot (click or drag across cells), then check it. Scored by EV: what your range would lose per time the spot comes up, compared with GTO.</p>
+  <div class="quizrow">
+    <div><div class="grid" id="qgrid"></div>
+      <div class="legend" id="qlegend"></div></div>
+    <div>
+      <div class="controls qsel" style="margin-top:0">
+        <label for="q-spot" class="muted">Spot</label><select id="q-spot"></select>
+      </div>
+      <div class="controls">
+        <button class="b-shove" id="q-check">Check my range</button>
+        <button class="b-fold" id="q-clear">Clear</button>
+        <button class="b-fold" id="q-random">Random spot</button>
+      </div>
+      <div id="q-result" class="panel" style="margin-top:12px"><p class="muted" style="margin:0">Your painted range: 0.0% of hands.</p></div>
+    </div>
+  </div>
+</section>
 <section class="stats">
   <h2 id="stats-title">Your progress</h2>
   <div class="figs" id="figs"></div>
@@ -176,7 +206,7 @@ function evaluate(cards) {
 let state = null, history = [];
 try { history = JSON.parse(localStorage.getItem("gto-trainer-history-v1") || "[]"); } catch (e) { history = []; }
 const save = () => { try { localStorage.setItem("gto-trainer-history-v1", JSON.stringify(history)); } catch (e) {} };
-const cfgKey = () => `${$("cfg-players").value}max_${$("cfg-stack").value}`;
+const cfgKey = () => `${$("cfg-players").value}max_${$("cfg-stack").value}` + ($("cfg-ante").value !== "0" ? `_a${$("cfg-ante").value}` : "");
 const sol = () => SOL[cfgKey()];
 const posted = s => { const p = new Array(s.players).fill(s.ante); p[s.players - 2] += 0.5; p[s.players - 1] += 1; return p; };
 const shuffle = () => { const d = [...Array(52).keys()]; for (let i = 51; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; } return d; };
@@ -339,7 +369,7 @@ function render() {
 }
 
 function renderStats() {
-  const h = history, n = h.length;
+  const h = history.filter(e => !e.quiz), n = h.length, qz = history.filter(e => e.quiz);
   $("stats-title").textContent = n ? `Your progress: ${n} decisions` : "Your progress";
   const mean = a => a.reduce((x, y) => x + y, 0) / (a.length || 1);
   const sd = a => { const m = mean(a); return Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / Math.max(a.length - 1, 1)); };
@@ -352,6 +382,7 @@ function renderStats() {
     [n ? mean(recent).toFixed(3) : "–", "EV lost, last 50 decisions"],
     [n ? `${(100 * mean(rev)).toFixed(0)} ± ${(100 * ci(rev)).toFixed(0)}` : "–", "All-in-adjusted bb/100 decisions (95% CI)"],
     [n ? res.reduce((x, y) => x + y, 0).toFixed(1) : "–", "Realised total (bb)"],
+    [qz.length ? mean(qz.slice(-10).map(e => e.loss)).toFixed(3) : "–", `Range quiz EV lost, last ${Math.min(qz.length, 10) || 10} quizzes (bb)`],
   ];
   $("figs").innerHTML = figs.map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join("");
   const groups = {};
@@ -362,7 +393,7 @@ function renderStats() {
 }
 
 function drawChart() {
-  const s = $("chart-svg"), Wd = s.clientWidth, H = s.clientHeight, h = history;
+  const s = $("chart-svg"), Wd = s.clientWidth, H = s.clientHeight, h = history.filter(e => !e.quiz);
   if (!Wd) return;
   const cum = arr => { let t = 0; return arr.map(x => t += x); };
   const a = [0, ...cum(h.map(e => e.res))], b = [0, ...cum(h.map(e => e.resEv))], c = [0, ...cum(h.map(e => -e.loss))];
@@ -375,6 +406,51 @@ function drawChart() {
 }
 const chartObs = new ResizeObserver(drawChart); chartObs.observe($("chart"));
 
+
+/* ---- range quiz ---- */
+let qPaint = new Array(169).fill(0), qChecked = false, qDrag = null;
+const gridNames = []; for (let a = 0; a < 13; a++) for (let b = 0; b < 13; b++) { const hi = 12 - Math.min(a, b), lo = 12 - Math.max(a, b); gridNames.push(a === b ? RANKS[hi] + RANKS[hi] : RANKS[hi] + RANKS[lo] + (a < b ? "s" : "o")); }
+function quizSpots() {
+  const s = sol(), P = s.positions, out = [];
+  for (let p = 0; p < s.players - 1; p++) { out.push([`${P[p]}: shove when folded to`, P[p], null]);
+    for (const q of Object.keys(s.subgames[P[p]].callers)) out.push([`${q}: call vs ${P[p]} shove`, q, P[p]]); }
+  return out;
+}
+function fillQuizSpots() { const sel = $("q-spot"), cur = sel.value; sel.innerHTML = quizSpots().map((x, k) => `<option value="${k}">${x[0]}</option>`).join(""); if (cur && +cur < sel.options.length) sel.value = cur; }
+function quizSpot() { const s = sol(), [label, pos, vs] = quizSpots()[+$("q-spot").value || 0];
+  if (vs === null) { const sg = s.subgames[pos]; return { label, gto: sg.shove, evA: sg.shove.map((_, i) => sg.ev_shove[i]), evF: sg.ev_fold, act: "shove", pos, vs }; }
+  const c = s.subgames[vs].callers[pos]; return { label, gto: c.call, evA: c.ev_call, evF: c.ev_fold, act: "call", pos, vs }; }
+function renderQuiz(result) {
+  const sp = quizSpot();
+  $("qgrid").innerHTML = gridNames.map((n, k) => { const i = IDX[n]; let cls = qPaint[i] ? "on" : "";
+    if (result) { const g = sp.gto[i]; cls = qPaint[i] ? (g >= 0.05 ? "hit" : "extra") : (g >= 0.95 ? "miss" : ""); }
+    return `<div data-i="${i}" class="${cls}">${n}</div>`; }).join("");
+  $("qlegend").innerHTML = result ? `<span><i style="background:var(--mint)"></i>correct</span><span><i style="background:color-mix(in srgb,var(--warn) 70%,var(--line))"></i>missed (GTO plays it)</span><span><i style="background:#6b1420"></i>extra (GTO folds it)</span>` : "";
+  if (!result) $("q-result").innerHTML = `<p class="muted" style="margin:0">Your painted range: ${rangePct(qPaint).toFixed(1)}% of hands.</p>`;
+}
+function checkQuiz() {
+  const sp = quizSpot(); let lost = 0, wsum = 0, agree = 0;
+  for (let i = 0; i < 169; i++) { const w = sizeOf(i), a = sp.evA[i], f = sp.evF, mine = qPaint[i] ? a : f;
+    lost += w * (Math.max(a, f) - mine); wsum += w; agree += w * (qPaint[i] ? sp.gto[i] : 1 - sp.gto[i]); }
+  const ev = lost / wsum;
+  history.push({ t: Date.now(), cfg: cfgKey(), quiz: true, pos: sp.pos, spot: sp.vs ? "call" : "open", vs: sp.vs, loss: ev });
+  save(); renderStats();
+  renderQuiz(true);
+  $("q-result").innerHTML = `<p class="verdict ${ev < 0.003 ? "v-good" : ev < 0.015 ? "v-ok" : "v-bad"}">${ev < 0.003 ? "Excellent" : ev < 0.015 ? "Close" : "Needs work"}</p>
+    <div class="evs"><div><small>Your range</small><b>${rangePct(qPaint).toFixed(1)}%</b></div><div><small>GTO range</small><b>${rangePct(sp.gto).toFixed(1)}%</b></div><div><small>EV lost per spot</small><b>${ev.toFixed(3)} bb</b></div></div>
+    <p class="muted" style="margin:0">Agreement with GTO frequencies: ${(100 * agree / wsum).toFixed(1)}% of combos. EV lost is averaged over every hand you could hold here, weighted by how often you are dealt it. Paint again or pick another spot.</p>`;
+}
+$("qgrid").addEventListener("pointerdown", e => { const i = e.target.dataset?.i; if (i === undefined) return;
+  if (qChecked) { qChecked = false; renderQuiz(false); }
+  qDrag = qPaint[+i] ? 0 : 1; qPaint[+i] = qDrag; e.target.className = qDrag ? "on" : ""; renderQuizCount(); });
+$("qgrid").addEventListener("pointerover", e => { const i = e.target.dataset?.i; if (qDrag === null || i === undefined) return; qPaint[+i] = qDrag; e.target.className = qDrag ? "on" : ""; renderQuizCount(); });
+document.addEventListener("pointerup", () => { qDrag = null; });
+const renderQuizCount = () => { $("q-result").innerHTML = `<p class="muted" style="margin:0">Your painted range: ${rangePct(qPaint).toFixed(1)}% of hands.</p>`; };
+$("q-check").onclick = () => { checkQuiz(); qChecked = true; };
+$("q-clear").onclick = () => { qPaint.fill(0); qChecked = false; renderQuiz(false); };
+$("q-random").onclick = () => { const sel = $("q-spot"); sel.value = String(Math.floor(Math.random() * sel.options.length)); qPaint.fill(0); qChecked = false; renderQuiz(false); };
+$("q-spot").onchange = () => { qPaint.fill(0); qChecked = false; renderQuiz(false); };
+
 function fillPositions() {
   const P = sol().positions, sel = $("cfg-pos"), cur = sel.value;
   sel.innerHTML = `<option value="">Random</option>` + P.map(p => `<option ${p === cur ? "selected" : ""}>${p}</option>`).join("");
@@ -383,13 +459,13 @@ $("b-shove").onclick = () => answer("shove");
 $("b-fold").onclick = () => answer("fold");
 $("b-next").onclick = newHand;
 $("b-reset").onclick = () => { history = []; save(); renderStats(); };
-["cfg-players", "cfg-stack"].forEach(id => $(id).onchange = () => { fillPositions(); newHand(); });
+["cfg-players", "cfg-stack", "cfg-ante"].forEach(id => $(id).onchange = () => { fillPositions(); fillQuizSpots(); renderQuiz(false); newHand(); });
 $("cfg-pos").onchange = newHand;
 document.addEventListener("keydown", e => { if (e.target.tagName === "SELECT" || !state) return;
   const k = e.key.toLowerCase(); if (k === "s" || k === "c") answer("shove"); else if (k === "f") answer("fold"); else if (k === "n" || (k === "enter" && state.done)) newHand(); });
 
 Promise.all([fetch("solutions.json").then(r => r.json()), fetch("equity.json").then(r => r.json())])
-  .then(([sols, eq]) => { SOL = sols; EQ = eq.equity; CLASSES = eq.classes; buildTables(); fillPositions(); newHand(); renderStats(); })
+  .then(([sols, eq]) => { SOL = sols; EQ = eq.equity; CLASSES = eq.classes; buildTables(); fillPositions(); fillQuizSpots(); renderQuiz(false); newHand(); renderStats(); })
   .catch(err => { $("pot").textContent = "Could not load solver data. Serve this folder over HTTP (python -m http.server)."; });
 }
 </script>

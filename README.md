@@ -60,7 +60,8 @@ All commands accept `--players` (2–9), `--stack` (bb) and `--ante` (bb).
 ## Web trainer
 
 `web/` is a browser version of the trainer: a felt table, the range grid for each
-spot, and progress charts stored in your browser.
+spot, a **range quiz** (paint the range you think GTO plays, then get scored by
+EV lost), optional antes, and progress charts stored in your browser.
 
 ```bash
 python -m gtotrainer export          # refresh web/solutions.json and web/equity.json

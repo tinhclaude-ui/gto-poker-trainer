@@ -133,8 +133,10 @@ def cmd_export(a):
     out = {}
     for players in a.players:
         for st in a.stacks:
-            out[f"{players}max_{st:g}"] = as_dict(solve(players, st, a.ante))
-            print(f"solved {players}-max {st:g} bb", file=sys.stderr)
+            for ante in a.antes:
+                key = f"{players}max_{st:g}" + (f"_a{ante:g}" if ante else "")
+                out[key] = as_dict(solve(players, st, ante))
+                print(f"solved {players}-max {st:g} bb ante {ante:g}", file=sys.stderr)
     Path(a.out).write_text(json.dumps(out, separators=(",", ":")))
     from .equity import load_tables
     E, _ = load_tables()
@@ -200,7 +202,7 @@ def main(argv=None):
     p = sub.add_parser("export", help="export solutions as JSON (for the web trainer)")
     p.add_argument("--players", type=int, nargs="+", default=[8, 2])
     p.add_argument("--stacks", type=float, nargs="+", default=[5, 8, 10, 12, 15, 20])
-    p.add_argument("--ante", type=float, default=0.0)
+    p.add_argument("--antes", type=float, nargs="+", default=[0.0, 0.125], help="antes in bb (default 0 and 0.125)")
     p.add_argument("--out", default="web/solutions.json")
     p.set_defaults(fn=cmd_export)
 
