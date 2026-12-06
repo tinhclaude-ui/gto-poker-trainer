@@ -107,6 +107,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
     <label for="cfg-players">Table<select id="cfg-players"><option value="8">8-handed</option><option value="2">Heads-up</option></select></label>
     <label for="cfg-stack">Stacks<select id="cfg-stack"><option>5</option><option>8</option><option selected>10</option><option>12</option><option>15</option><option>20</option></select></label>
     <label for="cfg-ante">Ante<select id="cfg-ante"><option value="0">None</option><option value="0.125">12.5% of BB</option></select></label>
+    <label for="cfg-drill">Drill<select id="cfg-drill"><option value="">All spots</option><option value="open">Opens only</option><option value="call">Facing a shove</option><option value="leaks">My leaks</option></select></label>
     <label for="cfg-pos">Your seat<select id="cfg-pos"><option value="">Random</option></select></label>
   </div>
 </div></header>
@@ -227,15 +228,33 @@ function botActs(s, st, from, to) {
   }
 }
 
+function pickDrill(s) {
+  const n = s.players, mode = $("cfg-drill").value, P = s.positions;
+  if (mode === "open") return [Math.floor(Math.random() * (n - 1)), "open"];
+  if (mode === "call") return [1 + Math.floor(Math.random() * (n - 1)), "call"];
+  if (mode === "leaks" && Math.random() < 0.7) {
+    const lost = {};
+    for (const e of history) if (!e.quiz && e.cfg === cfgKey() && e.loss > 0) { const k = `${e.pos}|${e.spot}`; lost[k] = (lost[k] || 0) + e.loss; }
+    const keys = Object.keys(lost), tot = keys.reduce((a, k) => a + lost[k], 0);
+    if (tot > 0) { let r = Math.random() * tot; for (const k of keys) { r -= lost[k]; if (r <= 0) { const [pos, sp] = k.split("|"); return [P.indexOf(pos), sp]; } } }
+  }
+  return [Math.floor(Math.random() * n), null];
+}
+
 function newHand() {
   const s = sol(), n = s.players, fixed = $("cfg-pos").value;
-  for (let tries = 0; tries < 2000; tries++) {
-    const hero = fixed ? s.positions.indexOf(fixed) : Math.floor(Math.random() * n);
+  let [drillHero, drillSpot] = pickDrill(s);
+  if (fixed) drillHero = s.positions.indexOf(fixed);
+  if (drillSpot === "call" && drillHero === 0) drillSpot = "open";
+  if (drillSpot === "open" && drillHero === n - 1) drillSpot = "call";
+  for (let tries = 0; tries < 5000; tries++) {
+    const hero = drillHero;
     const deck = shuffle(), hole = [], cls = [];
     for (let p = 0; p < n; p++) { const h = [deck[2 * p], deck[2 * p + 1]]; hole.push(h); cls.push(classOf(h[0], h[1])); }
     const st = { hero, hole, cls, rest: deck.slice(2 * n), actions: new Array(n).fill(null), opener: null, caller: null, done: false };
     botActs(s, st, 0, hero);
     if (st.caller !== null || (st.opener === null && hero === n - 1)) continue;
+    if ((drillSpot === "open" && st.opener !== null) || (drillSpot === "call" && st.opener === null)) continue;
     state = st; state.spot = st.opener === null ? "open" : "call"; break;
   }
   render();
@@ -461,6 +480,7 @@ $("b-next").onclick = newHand;
 $("b-reset").onclick = () => { history = []; save(); renderStats(); };
 ["cfg-players", "cfg-stack", "cfg-ante"].forEach(id => $(id).onchange = () => { fillPositions(); fillQuizSpots(); renderQuiz(false); newHand(); });
 $("cfg-pos").onchange = newHand;
+$("cfg-drill").onchange = newHand;
 document.addEventListener("keydown", e => { if (e.target.tagName === "SELECT" || !state) return;
   const k = e.key.toLowerCase(); if (k === "s" || k === "c") answer("shove"); else if (k === "f") answer("fold"); else if (k === "n" || (k === "enter" && state.done)) newHand(); });
 
