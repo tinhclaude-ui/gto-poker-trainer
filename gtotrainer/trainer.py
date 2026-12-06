@@ -26,8 +26,15 @@ def log_decision(rec: dict, path: Path = HISTORY):
         f.write(json.dumps(rec) + "\n")
 
 
-def find_spot(cfg: TableConfig, hero: int, rng, max_tries: int = 1000):
-    """Deal until the hero (fixed position) faces a real decision under GTO bot play."""
+def find_spot(cfg: TableConfig, hero: int, rng, max_tries: int = 5000, spot: str | None = None):
+    """Deal until the hero (fixed position) faces a real decision under GTO bot play.
+
+    spot: None for any decision, "open" (folded to hero) or "call" (facing a shove).
+    """
+    if spot == "call" and hero == 0:
+        spot = "open"  # UTG can never face a shove
+    if spot == "open" and hero == cfg.players - 1:
+        spot = "call"  # the BB never opens
     bots = [GTOStrategy()] * cfg.players
     for _ in range(max_tries):
         hole, classes, rest = deal(cfg.players, rng)
@@ -36,8 +43,34 @@ def find_spot(cfg: TableConfig, hero: int, rng, max_tries: int = 1000):
             continue  # someone already called: hero just folds
         if rec.opener is None and hero == cfg.players - 1:
             continue  # walk in the BB
+        if spot == "open" and rec.opener is not None or spot == "call" and rec.opener is None:
+            continue
         return hole, classes, rest, rec
     raise RuntimeError("could not find a decision spot")
+
+
+def choose_drill(cfg: TableConfig, rng, focus: str | None, history: list[dict]):
+    """Pick (hero position, spot type) for the next hand.
+
+    focus "open" / "call": only that kind of decision, random seat.
+    focus "leaks": 70% of the time pick a (seat, spot) in proportion to the EV you
+    have lost there before (at this table size and stack), otherwise random.
+    """
+    n = cfg.players
+    if focus in ("open", "call"):
+        seats = range(n - 1) if focus == "open" else range(1, n)
+        return int(rng.choice(list(seats))), focus
+    if focus == "leaks":
+        lost: dict[tuple, float] = {}
+        for e in history:
+            if e.get("players") == n and e.get("stack") == cfg.stack and e["position"] in cfg.positions:
+                k = (cfg.positions.index(e["position"]), e["spot"])
+                lost[k] = lost.get(k, 0.0) + e["ev_loss"]
+        if lost and rng.random() < 0.7:
+            keys = list(lost)
+            w = np.array([lost[k] for k in keys]) + 1e-6
+            return keys[rng.choice(len(keys), p=w / w.sum())]
+    return int(rng.integers(n)), None
 
 
 def make_decision(cfg, rec: HandRecord, hero: int) -> Decision:
@@ -49,7 +82,7 @@ def make_decision(cfg, rec: HandRecord, hero: int) -> Decision:
 
 
 def run(players=8, stack=10.0, ante=0.0, hands=20, position=None, seed=None,
-        input_fn=input, out=print, history: Path = HISTORY, explain="always"):
+        input_fn=input, out=print, history: Path = HISTORY, explain="always", focus=None):
     cfg = TableConfig(players=players, stack=stack, ante=ante)
     rng = np.random.default_rng(seed)
     out(f"\n=== GTO push/fold trainer: {players}-handed, {stack:g} bb stacks"
@@ -59,9 +92,14 @@ def run(players=8, stack=10.0, ante=0.0, hands=20, position=None, seed=None,
     out(f"Done. Exploitability {sol.exploitability*1000:.2f} mbb/hand (0 = perfect Nash).")
     out("Answer s = shove/call, f = fold, q = quit.\n")
     session = []
+    past = load_history(history) if focus == "leaks" else []
+    if focus == "leaks" and not past:
+        out("No history yet, so dealing random spots. Leak drilling starts once you have some mistakes on record.")
     for n in range(1, hands + 1):
-        hero = rng.integers(cfg.players) if position is None else cfg.positions.index(position)
-        hole, classes, rest, rec = find_spot(cfg, int(hero), rng)
+        hero, spot = choose_drill(cfg, rng, focus, past)
+        if position is not None:
+            hero = cfg.positions.index(position)
+        hole, classes, rest, rec = find_spot(cfg, int(hero), rng, spot=spot)
         dec = make_decision(cfg, rec, int(hero))
         names = cfg.positions
         hand_txt = combo_str(*hole[hero])
@@ -103,6 +141,7 @@ def run(players=8, stack=10.0, ante=0.0, hands=20, position=None, seed=None,
                  "ev_loss": loss, "grade": grade, "result": result, "result_ev": float(rec.net_ev[hero])}
         log_decision(entry, history)
         session.append(entry)
+        past.append(entry)
     if session:
         out(summarise(session, "This session"))
     return session

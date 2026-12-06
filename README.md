@@ -45,7 +45,7 @@ EV(call) = 0.411×20.00 − 10 = -1.79 bb; EV(fold) = -1.00 bb.
 
 | Command | What it does |
 |---|---|
-| `play [--players 8] [--stack 10] [--position CO] [--hands 20]` | Interactive trainer. Answer `s` (shove/call) or `f` (fold). |
+| `play [--players 8] [--stack 10] [--position CO] [--hands 20] [--focus open\|call\|leaks]` | Interactive trainer. Answer `s` (shove/call) or `f` (fold). `--focus leaks` drills the seats and spots where your history shows the most EV lost. |
 | `stats` | Accuracy, EV lost per decision, results with 95% CI, biggest leaks, trend. |
 | `chart [--position BTN] [--vs UTG]` | Equilibrium summary, or a 13×13 shoving or calling chart. |
 | `ev --position BB --vs BTN --hand K9o` | The full EV and probability breakdown for one decision. |

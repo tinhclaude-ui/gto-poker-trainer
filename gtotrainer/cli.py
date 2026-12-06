@@ -77,7 +77,7 @@ def cmd_table(a):
 
 def cmd_play(a):
     from .trainer import run
-    run(a.players, a.stack, a.ante, a.hands, a.position, a.seed, explain=a.explain)
+    run(a.players, a.stack, a.ante, a.hands, a.position, a.seed, explain=a.explain, focus=a.focus)
 
 
 def cmd_simulate(a):
@@ -192,6 +192,8 @@ def main(argv=None):
     p.add_argument("--position", help="always play this position")
     p.add_argument("--seed", type=int)
     p.add_argument("--explain", choices=["always", "mistakes", "never"], default="always")
+    p.add_argument("--focus", choices=["open", "call", "leaks"],
+                   help="drill only opening decisions, only calling decisions, or the seats/spots where you lose most EV")
     p.set_defaults(fn=cmd_play)
 
     p = sub.add_parser("simulate", help="bot-vs-bot simulation with confidence intervals")
