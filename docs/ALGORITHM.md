@@ -247,7 +247,8 @@ smaller, so it can be solved far more precisely. Those numbers measure
 convergence *within the model*. The model's own simplifications are listed in §12.
 
 **External check.** The heads-up 10 bb solution (SB shoves 58.4% of hands,
-BB calls 37.3%) matches published heads-up push/fold equilibria [9, 13].
+BB calls 37.3%) is consistent with the widely published heads-up push/fold
+("Nash jam/fold") charts. For the method behind those charts, see [9, 13].
 A unit test pins this result.
 
 ## 8. From heads-up to 8-handed

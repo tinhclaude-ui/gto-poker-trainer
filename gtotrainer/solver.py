@@ -38,6 +38,7 @@ others keep the computed strategy. At an exact Nash equilibrium it is 0.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import hashlib
 import pickle
 from functools import lru_cache
 from pathlib import Path
@@ -245,14 +246,15 @@ def solve(players: int = 8, stack: float = 10.0, ante: float = 0.0, iterations: 
     if not 1 <= stack <= 50:
         raise ValueError("stack must be between 1 and 50 bb")
     cfg = TableConfig(players=players, stack=float(stack), ante=float(ante))
-    path = CACHE_DIR / f"{players}max_{stack:g}bb_ante{ante:g}_it{iterations}.pkl"
+    E, W = load_tables()
+    tag = hashlib.sha1(E.tobytes()).hexdigest()[:10]  # invalidates the cache if the equity table is rebuilt
+    path = CACHE_DIR / f"{players}max_{stack:g}bb_ante{ante:g}_it{iterations}_{tag}.pkl"
     if use_disk_cache and path.exists():
         try:
             with path.open("rb") as f:
                 return pickle.load(f)
         except Exception:
             pass
-    E, W = load_tables()
     sol = Solution(cfg)
     for p in range(players - 1):  # the BB never opens: if folded to the BB it wins
         sol.subgames[p] = SubgameSolver(cfg, p, E, W).solve(iterations)
