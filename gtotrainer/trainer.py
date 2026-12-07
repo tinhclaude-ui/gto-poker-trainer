@@ -131,6 +131,13 @@ def run(players=8, stack=10.0, ante=0.0, hands=20, position=None, seed=None,
         rec = act(cfg, [GTOStrategy()] * cfg.players, hole, classes, rng, start=hero + 1, rec=rec)
         rec = settle(cfg, rec, rest)
         result = float(rec.net[hero])
+        if rec.board and hero in (rec.opener, rec.caller):
+            from .montecarlo import equity
+            other = rec.caller if hero == rec.opener else rec.opener
+            mine, theirs = combo_str(*hole[hero]), combo_str(*hole[other])
+            eqr = equity([mine, theirs], samples=20_000, seed=int(rng.integers(1 << 30)), exact_limit=0)
+            out(f"All-in: your {mine} vs {names[other]}'s {theirs}: you had {100*eqr.equity[0]:.1f}% equity "
+                f"(Monte Carlo, ±{196*eqr.stderr[0]:.1f}) before the board was dealt.")
         verdict = "broke even" if abs(result) < 1e-9 else f"{'won' if result > 0 else 'lost'} {abs(result):.2f} bb"
         out(f"Result: {rec.describe(cfg)} → you {verdict} "
             f"(all-in-adjusted {rec.net_ev[hero]:+.2f} bb).\n")
