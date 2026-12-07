@@ -51,3 +51,10 @@ def test_sessions_shape_and_centre():
     se = rep.finals.std() / np.sqrt(len(rep.finals))
     assert abs(rep.finals.mean() - rep.winrate * 400) < 4 * se
     assert "Sessions that lose" in rep.text()
+
+
+def test_verify_agrees_heads_up():
+    # Heads-up there are no folded players, so simulation and solver must agree within error.
+    from gtotrainer.montecarlo import verify_spot
+    r = verify_spot(TableConfig(2, 10.0), "SB", "K5s", None, samples=6000, seed=2)
+    assert abs(r.mc_ev - r.solver_ev) < 4 * r.mc_se + 0.01

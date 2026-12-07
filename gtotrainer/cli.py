@@ -153,6 +153,15 @@ def cmd_sessions(a):
     print(r.text())
 
 
+def cmd_verify(a):
+    from .montecarlo import verify_spot
+    from .solver import TableConfig
+    r = verify_spot(TableConfig(a.players, a.stack, a.ante), a.position, a.hand, a.vs, a.samples, a.seed)
+    print(r.line())
+    print(f"EV(fold) = {r.fold_ev:+.3f}. Simulated deals include card removal from players who folded earlier "
+          "(the 'bunching' effect), which the solver ignores; 'diff' measures it.")
+
+
 def cmd_stats(a):
     from .trainer import HISTORY, load_history, summarise
     print(summarise(load_history(Path(a.history) if a.history else HISTORY)))
@@ -250,6 +259,15 @@ def main(argv=None):
     p.add_argument("--base-hands", type=int, default=40000, help="real hands simulated before resampling")
     p.add_argument("--seed", type=int, default=0)
     p.set_defaults(fn=cmd_sessions)
+
+    p = sub.add_parser("verify", help="check a solver EV by simulating real deals (measures card bunching)")
+    _table_args(p)
+    p.add_argument("--position", required=True)
+    p.add_argument("--hand", required=True)
+    p.add_argument("--vs", help="opener position, for a calling decision")
+    p.add_argument("--samples", type=int, default=20000)
+    p.add_argument("--seed", type=int, default=0)
+    p.set_defaults(fn=cmd_verify)
 
     p = sub.add_parser("stats", help="your progress across trainer sessions")
     p.add_argument("--history", help="path to history.jsonl")

@@ -350,7 +350,9 @@ push/fold tools or are clearly labelled:
 2. **Equal stacks** for all players.
 3. **No overcalls** in multiway spots (§8). Real equilibria overcall with a
    few premium hands, which would need three-way equities.
-4. **No folded-card removal** (§8).
+4. **No folded-card removal** (§8). [MONTE_CARLO.md §4](MONTE_CARLO.md#4-checking-the-solver-with-simulation-the-bunching-effect)
+   measures this "card bunching" by simulation. Late-position shoves at a full table
+   are worth about 0.05–0.12 bb less than the model says, and early spots are barely affected.
 5. **Chip EV, not ICM.** In tournaments, chips aren't worth a fixed amount of
    money. The **Independent Chip Model** [14] converts stacks into prize equity
    and would tighten calling ranges near the money.

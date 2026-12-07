@@ -28,6 +28,7 @@ grouped by subject. Bracketed numbers refer to the references in ALGORITHM.md.
 | **Range** | The set of hands (with frequencies) a player takes an action with, e.g. "UTG shoves 10.8% of hands". |
 | **Range chart / grid** | 13×13 table of all classes: pairs on the diagonal, suited above it, offsuit below. |
 | **Blocker / card removal** | Holding a card makes it less likely the opponent has hands containing that card (e.g. holding an ace halves the AA combos they can have). |
+| **Card bunching** | Players who fold tend to hold low cards, so the players left to act are slightly more likely to hold strong ones. Measured in MONTE_CARLO.md §4. |
 | **Fold equity** | The value gained when opponents fold to your bet. The reason weak hands can be profitable shoves. |
 | **Pot odds** | Price of a call relative to the final pot: call ÷ (final pot). It is the minimum equity a call needs to break even. |
 | **bb/100** | Big blinds won per 100 hands, the standard win-rate unit. |

@@ -58,6 +58,7 @@ EV(call) = 0.411×20.00 − 10 = -1.78 bb; EV(fold) = -1.00 bb.
 | `simulate [--hands 40000] [--seats gto,nit,...]` | Bot simulations with confidence intervals. |
 | `equity AhKh "QQ+,AJs+" [--board Th9h2c]` | Monte Carlo (or exact) equity for hands or ranges, 2–9 players, any board. |
 | `sessions [--vs station] [--session-hands 1000]` | Bootstrap session simulator: losing-session odds, downswings, hands needed to prove a win rate. |
+| `verify --position SB --hand Q7o` | Check a solver EV by simulating real deals. Measures the card-bunching effect the model ignores. |
 | `exploit --vs station` | Best response to a leaky player type: how to deviate from GTO and what it is worth. |
 | `convergence [--svg out.svg]` | Exploitability vs iterations for vanilla CFR and CFR+. |
 | `export` | Write solutions as JSON for the web trainer. |

@@ -274,3 +274,84 @@ def sessions(cfg, hero, opponents, session_hands: int = 1000, n_sessions: int = 
     paths = np.concatenate([np.zeros((keep_paths, 1)), cum[:keep_paths, step - 1::step]], axis=1)
     return SessionReport(hero.name, opponents.name, len(real), float(adj.mean()), float(real.std(ddof=1)),
                          session_hands, cum[:, -1], drawdown, paths)
+
+
+# ---------------------------------------------------------------- solver verification
+
+
+@dataclass
+class VerifyResult:
+    spot: str
+    hand: str
+    action: str
+    samples: int
+    mc_ev: float        # Monte Carlo EV of the action (bb)
+    mc_se: float
+    solver_ev: float    # solver's EV for the same action
+    fold_ev: float
+
+    def line(self) -> str:
+        diff = self.mc_ev - self.solver_ev
+        return (f"{self.spot:18s} {self.hand:4s} {self.action:5s} solver {self.solver_ev:+7.3f}  "
+                f"simulated {self.mc_ev:+7.3f} ± {1.96*self.mc_se:5.3f}  diff {diff:+6.3f}  "
+                f"({'agrees' if abs(diff) <= 1.96 * self.mc_se + 0.01 else 'differs'})")
+
+
+def verify_spot(cfg, position: str, hand: str, vs: str | None = None, samples: int = 20_000, seed: int = 0) -> VerifyResult:
+    """Check a solver EV by simulating real deals with GTO bots.
+
+    Deals full hands with real cards, keeps only those where the action reaches the hero in
+    the requested spot (folded to the hero, or `vs` shoved and everyone between folded), forces the
+    hero's shove/call, lets the bots behind act, and averages the hero's all-in-adjusted result.
+    Unlike the solver, these deals include the card removal from players who folded earlier, so the
+    difference measures that approximation.
+    """
+    from .cards import CLASS_INDEX, CLASS_COMBOS, COMBO_CLASS, COMBO_INDEX
+    from .solver import solve
+    from .strategies import GTOStrategy
+    from .table import act, settle
+
+    rng = np.random.default_rng(seed)
+    P = cfg.positions
+    hero = P.index(position)
+    cls = CLASS_INDEX[hand]
+    sol = solve(cfg.players, cfg.stack, cfg.ante)
+    if vs is None:
+        sg = sol.subgames[hero]
+        solver_ev, fold_ev, action = float(sg.ev_shove[cls]), float(sg.ev_fold), "shove"
+    else:
+        sg = sol.subgames[P.index(vs)]
+        solver_ev, fold_ev, action = float(sg.ev_call[hero][cls]), float(sg.ev_fold_caller[hero]), "call"
+    bots = [GTOStrategy()] * cfg.players
+    combos = [ALL_COMBOS[k] for k in CLASS_COMBOS[cls]]
+    out = []
+    while len(out) < samples:
+        h = combos[rng.integers(len(combos))]
+        deck = np.array([c for c in rng.permutation(52) if c not in h])
+        hole, k = [], 0
+        for p in range(cfg.players):
+            if p == hero:
+                hole.append(tuple(h))
+            else:
+                hole.append(tuple(sorted((int(deck[k]), int(deck[k + 1]))))); k += 2
+        rest = deck[k:]
+        classes = [int(COMBO_CLASS[COMBO_INDEX[x]]) for x in hole]
+        rec = act(cfg, bots, hole, classes, rng, stop_at=hero)
+        if rec.caller is not None:
+            continue
+        if vs is None and rec.opener is not None:
+            continue
+        if vs is not None and rec.opener != P.index(vs):
+            continue
+        rec.actions.append((hero, action))
+        if action == "shove":
+            rec.opener = hero
+        else:
+            rec.caller = hero
+        rec = act(cfg, bots, hole, classes, rng, start=hero + 1, rec=rec)
+        rec = settle(cfg, rec, rest)
+        out.append(rec.net_ev[hero])
+    out = np.array(out)
+    spot = f"{position} open" if vs is None else f"{position} vs {vs}"
+    return VerifyResult(spot, hand, action, samples, float(out.mean()), float(out.std(ddof=1) / np.sqrt(samples)),
+                        solver_ev, fold_ev)

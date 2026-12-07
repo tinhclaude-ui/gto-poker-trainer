@@ -148,7 +148,49 @@ Hands needed before a 95% confidence interval excludes zero: about 2,648
 The trainer grades each decision by EV lost and shows all-in-adjusted results
 alongside real ones for exactly this reason.
 
-## 4. In the web trainer
+## 4. Checking the solver with simulation: the bunching effect
+
+The solver ignores the cards held by players who folded earlier (ALGORITHM.md §12).
+`verify` measures what that costs. It deals complete hands with real cards and keeps
+only deals where the action reaches the hero in the requested spot. That means
+everyone before the hero folded with their actual cards, using the GTO strategy.
+It then forces the hero's shove or call, lets the bots behind act, and averages the
+hero's all-in-adjusted result:
+
+```
+python -m gtotrainer verify --position SB --hand Q7o
+python -m gtotrainer verify --position BB --vs SB --hand K9o
+```
+
+Heads-up, with no folded players, simulation and solver agree within error
+(this is a unit test). At an 8-handed table, 10 bb, 20,000 deals per spot:
+
+```
+UTG open           AJo  shove solver  +0.049  simulated  +0.013 ± 0.035  diff -0.036  (agrees)
+UTG open           66   shove solver  +0.009  simulated  -0.040 ± 0.042  diff -0.049  (agrees)
+HJ open            A9o  shove solver  +0.028  simulated  -0.038 ± 0.035  diff -0.066  (differs)
+CO open            K9s  shove solver  +0.088  simulated  -0.005 ± 0.030  diff -0.093  (differs)
+BTN open           K5s  shove solver  +0.000  simulated  -0.071 ± 0.030  diff -0.072  (differs)
+BTN open           A2o  shove solver  +0.142  simulated  +0.075 ± 0.033  diff -0.066  (differs)
+SB open            Q7o  shove solver  -0.491  simulated  -0.606 ± 0.031  diff -0.116  (differs)
+SB open            K2o  shove solver  -0.380  simulated  -0.457 ± 0.031  diff -0.077  (differs)
+BB vs SB           K9o  call  solver  +0.360  simulated  +0.257 ± 0.043  diff -0.103  (differs)
+BB vs BTN          A9o  call  solver  +0.638  simulated  +0.611 ± 0.044  diff -0.027  (agrees)
+BB vs UTG          88   call  solver  -0.400  simulated  -0.385 ± 0.052  diff +0.015  (agrees)
+SB vs CO           A8o  call  solver  -0.364  simulated  -0.381 ± 0.043  diff -0.017  (agrees)
+```
+
+**What this shows.** Players who fold tend to hold low cards. That leaves more
+aces and broadway cards in the hands still to act, a known effect called **card
+bunching**. So after several folds, the players behind you are slightly stronger
+than a random deal, and late-position shoves are worth about 0.05–0.12 bb less
+than the model says. Early-position spots and calls against early shoves are barely
+affected. Practical takeaway: at a full table, trim the weakest hands from the
+late-position shoving ranges (e.g. SB Q7o, which is marginal in the model,
+loses about 0.1 bb here). The simulation itself uses the same no-overcall rule as
+the solver, so the difference isolates bunching.
+
+## 5. In the web trainer
 
 The *Monte Carlo lab* section runs the same simulations in the browser:
 
