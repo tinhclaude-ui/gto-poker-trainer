@@ -190,6 +190,46 @@ late-position shoving ranges (e.g. SB Q7o, which is marginal in the model,
 loses about 0.1 bb here). The simulation itself uses the same no-overcall rule as
 the solver, so the difference isolates bunching.
 
+### Feeding the simulation back into the solver
+
+`--bunching` (on `chart`, `play`, `verify`, `sessions`, `exploit`) removes this
+approximation by Monte Carlo:
+
+1. Solve the plain model.
+2. Deal 2 million random hands. Weight each deal by the probability that every
+   seat before the opener folds its actual cards under the current strategy
+   (**importance weighting**, so no deal is thrown away). From the weighted deals
+   estimate, for each sub-game and seat, how much more or less likely each hand class
+   is than in a fresh deck: r[i] = P(class i | earlier folds) / P(class i).
+   For example, after six folds the SB holds AA about 1.4 times as often as normal.
+3. Re-solve with each seat's hand distribution reweighted by r, which shifts the
+   probabilities toward the cards the folders didn't take.
+4. Repeat steps 2–3 once more, so the weights match the strategies they produce.
+
+The weights are a rank-one (per-seat) correction. They capture how folds change each
+seat's own hand, not the smaller correlation between the opener's and caller's hands.
+With `--bunching`, the shoving ranges tighten where it matters
+(`python -m gtotrainer chart --bunching`: SB 58.4% → 54.8%, HJ 19.5% → 18.2%,
+UTG unchanged), and the same verification now agrees in 11 of 12 spots:
+
+```
+UTG open           AJo  shove solver  +0.050  simulated  +0.015 ± 0.035  diff -0.036  (agrees)
+UTG open           66   shove solver  +0.008  simulated  -0.033 ± 0.042  diff -0.042  (agrees)
+HJ open            A9o  shove solver  -0.018  simulated  -0.028 ± 0.035  diff -0.009  (agrees)
+CO open            K9s  shove solver  +0.088  simulated  +0.056 ± 0.030  diff -0.032  (agrees)
+BTN open           K5s  shove solver  -0.030  simulated  -0.010 ± 0.030  diff +0.021  (agrees)
+BTN open           A2o  shove solver  +0.103  simulated  +0.074 ± 0.033  diff -0.029  (agrees)
+SB open            Q7o  shove solver  -0.552  simulated  -0.561 ± 0.031  diff -0.009  (agrees)
+SB open            K2o  shove solver  -0.456  simulated  -0.435 ± 0.032  diff +0.021  (agrees)
+BB vs SB           K9o  call  solver  +0.048  simulated  +0.114 ± 0.043  diff +0.066  (differs)
+BB vs BTN          A9o  call  solver  +0.583  simulated  +0.621 ± 0.044  diff +0.038  (agrees)
+BB vs UTG          88   call  solver  -0.401  simulated  -0.379 ± 0.052  diff +0.022  (agrees)
+SB vs CO           A8o  call  solver  -0.500  simulated  -0.464 ± 0.043  diff +0.036  (agrees)
+```
+
+The remaining gap (BB vs SB K9o) is the opener–caller correlation the rank-one
+weights leave out.
+
 ## 5. In the web trainer
 
 The *Monte Carlo lab* section runs the same simulations in the browser:

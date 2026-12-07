@@ -58,3 +58,21 @@ def test_verify_agrees_heads_up():
     from gtotrainer.montecarlo import verify_spot
     r = verify_spot(TableConfig(2, 10.0), "SB", "K5s", None, samples=6000, seed=2)
     assert abs(r.mc_ev - r.solver_ev) < 4 * r.mc_se + 0.01
+
+
+def test_bunching_weights():
+    from gtotrainer.cards import CLASS_INDEX as C
+    from gtotrainer.montecarlo import estimate_bunching
+    from gtotrainer.solver import solve
+    sol = solve(8, 10.0, 0.0)
+    b = estimate_bunching(sol.config, sol, samples=300_000, seed=1)
+    assert np.allclose(b[0][0], 1.0, atol=0.08)          # nobody folded before UTG: no bunching
+    assert b[6][6][C["AA"]] > 1.15                       # after six folds the SB holds aces more often
+    assert b[6][6][C["72o"]] < 1.0
+
+
+def test_bunching_is_identity_heads_up():
+    from gtotrainer.solver import range_percent, solve
+    plain = solve(2, 10.0, 0.0, 1000, use_disk_cache=False)
+    bunch = solve(2, 10.0, 0.0, 1000, use_disk_cache=False, bunching=True)
+    assert abs(range_percent(plain.subgames[0].shove) - range_percent(bunch.subgames[0].shove)) < 0.5

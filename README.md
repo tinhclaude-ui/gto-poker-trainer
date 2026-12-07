@@ -65,7 +65,9 @@ EV(call) = 0.411×20.00 − 10 = -1.78 bb; EV(fold) = -1.00 bb.
 | `python scripts/make_docs.py` | Regenerate docs/RESULTS.md and the study-guide range tables. |
 | `build-equity [--samples 100000]` | Rebuild the equity table (about 17 minutes on 4 cores). |
 
-All commands accept `--players` (2–9), `--stack` (bb) and `--ante` (bb).
+All commands accept `--players` (2–9), `--stack` (bb), `--ante` (bb) and `--bunching`, which
+accounts for the cards held by players who folded, using a Monte Carlo estimate (see
+[MONTE_CARLO.md §4](docs/MONTE_CARLO.md#4-checking-the-solver-with-simulation-the-bunching-effect)).
 
 ## Web trainer
 
@@ -94,8 +96,8 @@ python -m http.server -d web 8000    # then open http://localhost:8000
 
 ## Model assumptions
 
-Push/fold only, equal stacks, at most one caller (no overcalls), cards held by
-players who folded earlier are not removed from the deck, chip EV (no ICM).
+Push/fold only, equal stacks, at most one caller (no overcalls), chip EV (no ICM).
+Cards held by players who folded earlier are ignored by default, and `--bunching` corrects for them.
 Each assumption and why it was chosen is in
 [ALGORITHM.md §12](docs/ALGORITHM.md#12-approximations-and-limits). Push/fold is
 accurate for short stacks (about 15 bb or less). Deeper stacks need raise-sizing and

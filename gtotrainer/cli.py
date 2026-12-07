@@ -13,6 +13,8 @@ def _table_args(p, players=8, stack=10.0):
     p.add_argument("--players", type=int, default=players, help="table size 2-9 (default %(default)s)")
     p.add_argument("--stack", type=float, default=stack, help="effective stack in big blinds (default %(default)s)")
     p.add_argument("--ante", type=float, default=0.0, help="ante per player in bb (default 0)")
+    p.add_argument("--bunching", action="store_true",
+                   help="account for cards held by players who folded (Monte Carlo estimate, slower first solve)")
 
 
 def cmd_build_equity(a):
@@ -26,7 +28,7 @@ def cmd_chart(a):
     from .analysis import chart
     from .notation import to_notation
     from .solver import range_percent, solve
-    sol = solve(a.players, a.stack, a.ante)
+    sol = solve(a.players, a.stack, a.ante, bunching=a.bunching)
     pos = sol.config.positions
     print(f"{a.players}-handed, {a.stack:g} bb, ante {a.ante:g}: exploitability {sol.exploitability*1000:.3f} mbb/hand\n")
     if a.vs:
@@ -50,7 +52,7 @@ def cmd_chart(a):
 def cmd_ev(a):
     from .analysis import call_decision, open_decision
     from .solver import solve
-    sol = solve(a.players, a.stack, a.ante)
+    sol = solve(a.players, a.stack, a.ante, bunching=a.bunching)
     pos = sol.config.positions
     cls = CLASS_INDEX[a.hand]
     if a.vs:
@@ -63,7 +65,7 @@ def cmd_ev(a):
 def cmd_table(a):
     """Print EV of every hand for one spot, sorted."""
     from .solver import solve
-    sol = solve(a.players, a.stack, a.ante)
+    sol = solve(a.players, a.stack, a.ante, bunching=a.bunching)
     pos = sol.config.positions
     p = pos.index(a.position)
     if a.vs:
@@ -80,7 +82,7 @@ def cmd_table(a):
 
 def cmd_play(a):
     from .trainer import run
-    run(a.players, a.stack, a.ante, a.hands, a.position, a.seed, explain=a.explain, focus=a.focus)
+    run(a.players, a.stack, a.ante, a.hands, a.position, a.seed, explain=a.explain, focus=a.focus, bunching=a.bunching)
 
 
 def cmd_simulate(a):
@@ -89,7 +91,7 @@ def cmd_simulate(a):
     from .strategies import profiles
     from .table import simulate
     prof = profiles()
-    cfg = TableConfig(a.players, a.stack, a.ante)
+    cfg = TableConfig(a.players, a.stack, a.ante, bunching=a.bunching)
     note = ("\nbb/100 = big blinds won per 100 hands. ±95% CI = 1.96 × standard deviation ÷ √hands: if the CI "
             "excludes 0 the result is statistically significant at the 5% level. 'EV' columns replace each "
             "all-in's actual outcome by equity × pot (same expected value, far less luck).")
@@ -123,7 +125,7 @@ def cmd_exploit(a):
     from .exploit import report
     from .solver import TableConfig
     from .strategies import profiles
-    print(report(TableConfig(a.players, a.stack, a.ante), profiles()[a.vs]))
+    print(report(TableConfig(a.players, a.stack, a.ante, bunching=a.bunching), profiles()[a.vs]))
 
 
 def cmd_convergence(a):
@@ -148,7 +150,7 @@ def cmd_sessions(a):
     from .solver import TableConfig
     from .strategies import profiles
     prof = profiles()
-    r = sessions(TableConfig(a.players, a.stack, a.ante), prof[a.hero], prof[a.vs], a.session_hands,
+    r = sessions(TableConfig(a.players, a.stack, a.ante, bunching=a.bunching), prof[a.hero], prof[a.vs], a.session_hands,
                  a.sessions, a.base_hands, a.seed)
     print(r.text())
 
@@ -156,10 +158,11 @@ def cmd_sessions(a):
 def cmd_verify(a):
     from .montecarlo import verify_spot
     from .solver import TableConfig
-    r = verify_spot(TableConfig(a.players, a.stack, a.ante), a.position, a.hand, a.vs, a.samples, a.seed)
+    r = verify_spot(TableConfig(a.players, a.stack, a.ante, bunching=a.bunching), a.position, a.hand, a.vs, a.samples, a.seed)
     print(r.line())
     print(f"EV(fold) = {r.fold_ev:+.3f}. Simulated deals include card removal from players who folded earlier "
-          "(the 'bunching' effect), which the solver ignores; 'diff' measures it.")
+          "(the 'bunching' effect). " + ("The solver here models it too (--bunching)." if a.bunching else
+          "The plain solver ignores it, so 'diff' measures it; add --bunching to model it."))
 
 
 def cmd_stats(a):

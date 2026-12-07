@@ -315,7 +315,7 @@ def verify_spot(cfg, position: str, hand: str, vs: str | None = None, samples: i
     P = cfg.positions
     hero = P.index(position)
     cls = CLASS_INDEX[hand]
-    sol = solve(cfg.players, cfg.stack, cfg.ante)
+    sol = solve(cfg.players, cfg.stack, cfg.ante, bunching=cfg.bunching)
     if vs is None:
         sg = sol.subgames[hero]
         solver_ev, fold_ev, action = float(sg.ev_shove[cls]), float(sg.ev_fold), "shove"
@@ -355,3 +355,46 @@ def verify_spot(cfg, position: str, hand: str, vs: str | None = None, samples: i
     spot = f"{position} open" if vs is None else f"{position} vs {vs}"
     return VerifyResult(spot, hand, action, samples, float(out.mean()), float(out.std(ddof=1) / np.sqrt(samples)),
                         solver_ev, fold_ev)
+
+
+# ---------------------------------------------------------------- bunching estimates for the solver
+
+
+def estimate_bunching(cfg, sol, samples: int = 400_000, seed: int = 0) -> dict[int, dict[int, np.ndarray]]:
+    """Monte Carlo estimate of card bunching for every opening sub-game.
+
+    For sub-game p ("folded to p") returns {seat k >= p: r_k} with
+    r_k[i] = P(seat k holds class i | seats 0..p-1 folded) / P(class i).
+    Deals are weighted by the probability that every earlier seat folds its actual hand
+    under the solution's opening strategy (importance weighting, so no deal is wasted).
+    """
+    from .cards import COMBO_CLASS, N_CLASSES
+
+    rng = np.random.default_rng(seed)
+    n = cfg.players
+    cls_of = np.zeros((52, 52), dtype=np.int64)
+    for k, (a, b) in enumerate(ALL_COMBOS):
+        cls_of[a, b] = cls_of[b, a] = COMBO_CLASS[k]
+    fold = [1 - sol.subgames[p].shove for p in range(n - 1)]
+    hist = {p: {k: np.zeros(N_CLASSES) for k in range(p, n)} for p in range(n - 1)}
+    base = np.zeros(N_CLASSES)
+    done = 0
+    while done < samples:
+        m = min(100_000, samples - done)
+        cards = np.argpartition(rng.random((m, 52)), 2 * n, axis=1)[:, :2 * n]
+        cls = cls_of[cards[:, 0::2], cards[:, 1::2]]          # (m, n) class of each seat
+        base += np.bincount(cls[:, 0], minlength=N_CLASSES)
+        w = np.ones(m)
+        for p in range(n - 1):
+            for k in range(p, n):
+                hist[p][k] += np.bincount(cls[:, k], weights=w, minlength=N_CLASSES)
+            w = w * fold[p][cls[:, p]]
+        done += m
+    prior = base / base.sum()
+    out = {}
+    for p in range(n - 1):
+        out[p] = {}
+        for k, h in hist[p].items():
+            dist = h / h.sum()
+            out[p][k] = np.where(prior > 0, dist / np.maximum(prior, 1e-12), 1.0)
+    return out
