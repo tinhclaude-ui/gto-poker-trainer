@@ -178,6 +178,8 @@ def cmd_export(a):
             for ante in a.antes:
                 key = f"{players}max_{st:g}" + (f"_a{ante:g}" if ante else "")
                 out[key] = as_dict(solve(players, st, ante))
+                if players > 2 and not a.no_bunching:  # heads-up has no folded players
+                    out[key + "_b"] = as_dict(solve(players, st, ante, bunching=True))
                 print(f"solved {players}-max {st:g} bb ante {ante:g}", file=sys.stderr)
     Path(a.out).write_text(json.dumps(out, separators=(",", ":")))
     from .equity import load_tables
@@ -281,6 +283,7 @@ def main(argv=None):
     p.add_argument("--stacks", type=float, nargs="+", default=[5, 8, 10, 12, 15, 20])
     p.add_argument("--antes", type=float, nargs="+", default=[0.0, 0.125], help="antes in bb (default 0 and 0.125)")
     p.add_argument("--out", default="web/solutions.json")
+    p.add_argument("--no-bunching", action="store_true", help="skip the card-bunching variants")
     p.set_defaults(fn=cmd_export)
 
     a = ap.parse_args(argv)
