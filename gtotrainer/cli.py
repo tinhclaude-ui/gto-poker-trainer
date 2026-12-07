@@ -138,6 +138,21 @@ def cmd_convergence(a):
         print(f"wrote {a.svg}")
 
 
+def cmd_equity(a):
+    from .montecarlo import equity
+    print(equity(a.players, a.board, a.samples, a.seed).table())
+
+
+def cmd_sessions(a):
+    from .montecarlo import sessions
+    from .solver import TableConfig
+    from .strategies import profiles
+    prof = profiles()
+    r = sessions(TableConfig(a.players, a.stack, a.ante), prof[a.hero], prof[a.vs], a.session_hands,
+                 a.sessions, a.base_hands, a.seed)
+    print(r.text())
+
+
 def cmd_stats(a):
     from .trainer import HISTORY, load_history, summarise
     print(summarise(load_history(Path(a.history) if a.history else HISTORY)))
@@ -217,6 +232,24 @@ def main(argv=None):
     p.add_argument("--iterations", type=int, default=3000)
     p.add_argument("--svg", help="also write an SVG plot to this path")
     p.set_defaults(fn=cmd_convergence)
+
+    p = sub.add_parser("equity", help="Monte Carlo / exact equity: hands or ranges, any board")
+    p.add_argument("players", nargs="+", help='hands or ranges, e.g. AhKh "QQ+,AJs+" any')
+    p.add_argument("--board", help="0-5 board cards, e.g. Th9h2c")
+    p.add_argument("--samples", type=int, default=100000)
+    p.add_argument("--seed", type=int, default=0)
+    p.set_defaults(fn=cmd_equity)
+
+    p = sub.add_parser("sessions", help="Monte Carlo session results: variance, losing streaks, sample size")
+    _table_args(p)
+    p.add_argument("--hero", default="gto", choices=["gto", "nit", "maniac", "station", "scared", "random"])
+    p.add_argument("--vs", default="station", choices=["gto", "nit", "maniac", "station", "scared", "random"],
+                   help="profile for every other seat (default: station)")
+    p.add_argument("--session-hands", type=int, default=1000)
+    p.add_argument("--sessions", type=int, default=5000)
+    p.add_argument("--base-hands", type=int, default=40000, help="real hands simulated before resampling")
+    p.add_argument("--seed", type=int, default=0)
+    p.set_defaults(fn=cmd_sessions)
 
     p = sub.add_parser("stats", help="your progress across trainer sessions")
     p.add_argument("--history", help="path to history.jsonl")
