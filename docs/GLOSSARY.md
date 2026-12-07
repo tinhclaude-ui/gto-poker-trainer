@@ -54,6 +54,12 @@ grouped by subject. Bracketed numbers refer to the references in ALGORITHM.md.
 | **95% confidence interval** | Mean ± 1.96 standard errors. If it excludes 0, the result is statistically significant at the 5% level. |
 | **Variance** | Square of the standard deviation. In poker, the short-term luck that hides true win rates. |
 | **Variance reduction / all-in adjustment** | Replacing a random outcome by its expected value (equity × pot) keeps the mean but removes board luck, so fewer hands are needed. |
+| **Exact enumeration** | Scoring every possible remaining board instead of sampling. Gives an answer with no sampling error when the number of boards is small enough. |
+| **Bootstrap** | Estimating a distribution by resampling observed data with replacement [Efron 1979]. Used to build simulated sessions from real simulated hands. |
+| **Block bootstrap** | Bootstrap that resamples consecutive blocks (here one orbit of the table) to keep structure within each block. |
+| **Normal approximation** | Treating a sum of many independent results as normally distributed (central limit theorem), e.g. P(losing session) ≈ Φ(−μ√n/σ). |
+| **Drawdown / downswing** | The largest fall in cumulative results from a high point to a later low. |
+| **Sample size to prove a win rate** | Hands needed before the 95% confidence interval excludes zero: n > (1.96 σ / μ)². |
 | **Statistical significance** | When a result is unlikely to be explained by chance alone under the stated model. |
 
 ## Game theory and algorithms

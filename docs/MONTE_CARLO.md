@@ -1,0 +1,169 @@
+# Monte Carlo simulation
+
+Two Monte Carlo tools complement the solver. The **equity calculator** answers
+"how often does this hand win?". The **session simulator** answers "what do my
+results actually look like over 1,000 hands, given my edge?". Both are in the
+command line (`equity`, `sessions`) and the web trainer's *Monte Carlo lab*.
+Terms in bold are defined in [GLOSSARY.md](GLOSSARY.md). References are at the end.
+
+## 1. Monte Carlo in one paragraph
+
+A **Monte Carlo method** estimates a quantity by averaging many random samples
+of it [1, 2]. If each sample X has mean μ and standard deviation σ, the
+average of n samples has standard deviation σ/√n (the **standard error**). By the
+**central limit theorem** it is approximately normal, so the 95% confidence
+interval is the average ± 1.96·σ/√n. Accuracy improves as 1/√n:
+four times the samples halves the error. Every Monte Carlo number in this
+project is reported with its interval.
+
+## 2. Equity calculator
+
+```
+python -m gtotrainer equity AhKh QsQd
+python -m gtotrainer equity AhKh "QQ+,AJs+" --board Th9h2c
+python -m gtotrainer equity AsKd 7c7d Th9h --board Kh
+```
+
+Each player is a specific hand or a **range** in standard notation (`QQ+`,
+`AJs+`, `77-55`, `A5s-A2s`, `AK` for suited and offsuit, `any`). Two to nine
+players are supported, with or without a board.
+
+**Method.** Each sample:
+1. deals each player a random combo from their range. Samples where two
+   players share a card are rejected, which applies **card removal** exactly;
+2. deals the rest of the board from the unseen cards;
+3. scores every hand with the vectorised evaluator. The best hand gets the pot,
+   and ties split it.
+
+A player's equity is the average share, and its standard error is the sample
+standard deviation of the shares ÷ √n (at most 0.5/√n). With the default 100,000
+samples the 95% interval is about ±0.3 percentage points.
+
+**Exact enumeration.** When every player holds one specific hand and at most
+2 million board completions remain, the calculator scores every possible board.
+The answer is then exact, with no sampling error. Preflop heads-up has
+C(48,5) = 1,712,304 boards, which takes about 4 seconds:
+
+```
+Player                         Equity      Win     Tie
+AhKh                           46.21%   46.02%   0.39%
+QsQd                           53.79%   53.59%   0.39%
+(exact enumeration of 1,712,304 boards)
+```
+
+Ranges are sampled by Monte Carlo:
+
+```
+Player                         Equity      Win     Tie    ±95%
+AhKh                           62.60%   57.89%   9.41%   0.28%
+QQ+,AJs+                       37.40%   32.70%   9.41%   0.28%
+(Monte Carlo, 100,000 samples)
+```
+
+Three-way pots work the same way (on a one-card board, 148,995 completions are enumerated):
+
+```
+Player                         Equity      Win     Tie
+AsKd                           58.84%   58.81%   0.08%
+7c7d                           12.28%   12.25%   0.08%
+Th9h                           28.88%   28.86%   0.08%
+(exact enumeration of 148,995 boards)
+```
+
+The tests check that the exact enumeration reproduces the known AhKh vs QsQd
+value (46.2%) and that a forced Monte Carlo run lands within 4 standard
+errors of the exact answer.
+
+## 3. Session simulator
+
+A positive win rate does not mean you win every session. Push/fold poker has a
+large **variance**: every all-in moves ten big blinds. The session simulator
+measures how much short-term results swing:
+
+```
+python -m gtotrainer sessions                          # GTO vs a table of calling stations, 1,000-hand sessions
+python -m gtotrainer sessions --vs nit --session-hands 5000
+```
+
+**Method: bootstrap resampling.**
+
+1. Simulate a large base sample of real hands (default 40,000) with real
+   cards at the chosen table, the button rotating every hand.
+2. Cut the hero's results into **orbits** of N consecutive hands (one in every
+   seat), so each block keeps positions balanced.
+3. Build thousands of independent sessions by drawing orbits at random with
+   replacement. This is the **bootstrap** [3], here a block bootstrap [4]:
+   the empirical distribution of real results stands in for the unknown true one.
+4. Shift every result by a constant so its mean equals the all-in-adjusted
+   win rate, the lower-noise estimate of the true edge. The realistic spread is kept.
+
+For each session it records the final result and the **maximum drawdown**,
+the largest fall from a high point to a later low.
+
+```
+Hero: GTO  |  Opponents: Calling station (GTO shoves, calls top 45%)
+Win rate (from 40,000 simulated hands): +11.06 bb/100, standard deviation 362 bb/100 hands (3.62 bb/hand)
+
+5,000 bootstrap sessions of 1,000 hands:
+  Average result            +114.1 bb   (theory: +110.6)
+  5% / 25% / median          -76.0 / +35.7 / +114.2 bb
+  75% / 95%                 +191.8 / +302.5 bb
+  Sessions that lose         16.0%
+  Median worst downswing      86.8 bb   (worst 5%: 173.6 bb)
+  Normal approximation of P(losing session): 16.7%
+Hands needed before a 95% confidence interval excludes zero: about 4,119
+```
+
+```
+Hero: GTO  |  Opponents: Nit (shoves top 8%, calls top 5%)
+Win rate (from 40,000 simulated hands): +8.47 bb/100, standard deviation 222 bb/100 hands (2.22 bb/hand)
+
+3,000 bootstrap sessions of 5,000 hands:
+  Average result            +426.4 bb   (theory: +423.7)
+  5% / 25% / median         +172.4 / +319.9 / +428.9 bb
+  75% / 95%                 +530.6 / +676.4 bb
+  Sessions that lose          0.3%
+  Median worst downswing      87.2 bb   (worst 5%: 156.4 bb)
+  Normal approximation of P(losing session): 0.4%
+Hands needed before a 95% confidence interval excludes zero: about 2,648
+```
+
+**What this shows**
+
+* A real edge of +11 bb/100 against calling stations still loses about one
+  1,000-hand session in six. A 90-bb downswing inside a winning session is
+  normal.
+* The bootstrap agrees with the **normal approximation**
+  P(loss) ≈ Φ(−μ·√n / σ), where μ is the win rate per hand, σ the standard
+  deviation per hand and n the number of hands. Both give about 16–17% here, which
+  cross-checks the method.
+* **Hands needed to prove a win rate.** The 95% interval excludes zero once
+  1.96·σ/√n < μ, that is n > (1.96·σ/μ)². With σ = 3.6 bb/hand and
+  μ = 0.11 bb/hand that is about 4,100 hands. Halve the edge and you need four
+  times as many hands.
+* Against nits (+8.5 bb/100 with lower variance), 5,000-hand sessions almost
+  never lose (0.3%).
+
+**Why this matters for training.** Judge decisions by EV, not by results.
+The trainer grades each decision by EV lost and shows all-in-adjusted results
+alongside real ones for exactly this reason.
+
+## 4. In the web trainer
+
+The *Monte Carlo lab* section runs the same simulations in the browser:
+
+* **Session simulator:** pick your strategy and the field's, then run 20–200
+  sessions. Each session is drawn as a grey line, with the expected result as
+  a dashed red line. It reports the win rate, the share of losing sessions,
+  the 5% / median / 95% results, the median downswing and the hands needed to
+  prove the win rate. The browser simulates each session from scratch instead of
+  bootstrapping, which is slower but needs no base sample.
+* **Equity calculator:** up to three players, hands or ranges, optional board,
+  50,000 samples with ± intervals.
+
+## References
+
+1. Metropolis, N., & Ulam, S. (1949). The Monte Carlo method. *Journal of the American Statistical Association*, 44(247), 335–341. https://doi.org/10.1080/01621459.1949.10483310
+2. Robert, C. P., & Casella, G. (2004). *Monte Carlo Statistical Methods* (2nd ed.). Springer. https://doi.org/10.1007/978-1-4757-4145-2
+3. Efron, B. (1979). Bootstrap methods: another look at the jackknife. *The Annals of Statistics*, 7(1), 1–26. https://doi.org/10.1214/aos/1176344552
+4. Künsch, H. R. (1989). The jackknife and the bootstrap for general stationary observations. *The Annals of Statistics*, 17(3), 1217–1241. https://doi.org/10.1214/aos/1176347265
