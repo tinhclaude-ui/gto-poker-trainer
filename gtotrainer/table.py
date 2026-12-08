@@ -82,57 +82,31 @@ def act(cfg: TableConfig, strategies, hole, classes, rng, start=0, rec: HandReco
 def settle(cfg: TableConfig, rec: HandRecord, rest: np.ndarray, score_fn=None):
     """Fill in board, realised and all-in-adjusted results (bb) for each position.
 
-    Results are net chips, or with a payout table, ICM bb-equivalents of the final stacks.
+    Results are net chips (or, with a payout table, ICM bb-equivalents) of the final stacks.
+    An all-in is played for the effective stack, the smaller of the two players' stacks.
     """
-    rec = _settle_chips(cfg, rec, rest)
-    if cfg.payouts:
-        S = cfg.stack
-        if rec.board is None:
-            rec.net = rec.net_ev = cfg.utility(S + rec.net)
-        else:
-            o, c = rec.opener, rec.caller
-            E, _ = load_tables()
-            eq = E[rec.classes[o], rec.classes[c]]
-            win, lose = S + rec.net_ev.copy(), S + rec.net_ev.copy()
-            pot = win[o] + win[c]
-            win[o], win[c], lose[o], lose[c] = pot, 0.0, 0.0, pot
-            rec.net = cfg.utility(S + rec.net)
-            rec.net_ev = eq * cfg.utility(win) + (1 - eq) * cfg.utility(lose)
-    return rec
-
-
-def _settle_chips(cfg: TableConfig, rec: HandRecord, rest: np.ndarray):
-    posted = cfg.posted()
-    net = -posted.copy()
-    D = posted.sum()
-    if rec.opener is None:
-        net[-1] += D  # walk: BB collects everything
-        rec.net, rec.net_ev = net, net.copy()
-        rec.winner = cfg.positions[-1]
+    if rec.opener is None or rec.caller is None:
+        winner = cfg.players - 1 if rec.opener is None else rec.opener
+        rec.net = cfg.utility(cfg.foldall_stacks(winner))
+        rec.net_ev = rec.net.copy()
+        rec.winner = cfg.positions[winner]
         return rec
     o, c = rec.opener, rec.caller
-    if c is None:
-        net[o] += D
-        rec.net, rec.net_ev = net, net.copy()
-        rec.winner = cfg.positions[o]
-        return rec
-    S = cfg.stack
-    net[o] = -S; net[c] = -S
-    pot = 2 * S + D - posted[o] - posted[c]
     board = [int(x) for x in rest[:5]]
     rec.board = board
     so = evaluate(np.array([list(rec.hole[o]) + board]))[0]
     sc = evaluate(np.array([list(rec.hole[c]) + board]))[0]
     share_o = 1.0 if so > sc else (0.0 if so < sc else 0.5)
-    rec.net = net.copy()
-    rec.net[o] += share_o * pot
-    rec.net[c] += (1 - share_o) * pot
+    u_win = cfg.utility(cfg.showdown_stacks(o, c, True))
+    u_lose = cfg.utility(cfg.showdown_stacks(o, c, False))
+    if share_o == 0.5:  # split pot: each gets half
+        rec.net = cfg.utility((cfg.showdown_stacks(o, c, True) + cfg.showdown_stacks(o, c, False)) / 2)
+    else:
+        rec.net = u_win if share_o == 1 else u_lose
     rec.winner = cfg.positions[o] if share_o == 1 else (cfg.positions[c] if share_o == 0 else "split")
     E, _ = load_tables()
     eq = E[rec.classes[o], rec.classes[c]]
-    rec.net_ev = net.copy()
-    rec.net_ev[o] += eq * pot
-    rec.net_ev[c] += (1 - eq) * pot
+    rec.net_ev = eq * u_win + (1 - eq) * u_lose
     return rec
 
 

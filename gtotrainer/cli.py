@@ -15,8 +15,20 @@ def _table_args(p, players=8, stack=10.0):
     p.add_argument("--ante", type=float, default=0.0, help="ante per player in bb (default 0)")
     p.add_argument("--bunching", action="store_true",
                    help="account for cards held by players who folded (Monte Carlo estimate, slower first solve)")
+    p.add_argument("--seat-stacks", type=_stacks, default=(), metavar="10,25,8,...",
+                   help="a different stack for each seat, UTG first and BB last (overrides --stack)")
     p.add_argument("--icm", type=_payouts, default=(), metavar="50,30,20",
                    help="tournament payouts (prize %% for 1st, 2nd, ...): score results with ICM instead of chips")
+
+
+def _stacks(text):
+    try:
+        vals = tuple(float(x) for x in text.split(",") if x.strip())
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"bad stacks: {text!r} (use e.g. 10,25,8,12,10,10,15,10)")
+    if not vals:
+        raise argparse.ArgumentTypeError("give one stack per seat")
+    return vals
 
 
 def _payouts(text):
@@ -38,7 +50,7 @@ def cmd_chart(a):
     from .analysis import chart
     from .notation import to_notation
     from .solver import range_percent, solve
-    sol = solve(a.players, a.stack, a.ante, bunching=a.bunching, payouts=a.icm)
+    sol = solve(a.players, a.stack, a.ante, bunching=a.bunching, payouts=a.icm, stacks=a.seat_stacks)
     pos = sol.config.positions
     print(f"{a.players}-handed, {a.stack:g} bb, ante {a.ante:g}: exploitability {sol.exploitability*1000:.3f} mbb/hand\n")
     if a.vs:
@@ -62,7 +74,7 @@ def cmd_chart(a):
 def cmd_ev(a):
     from .analysis import call_decision, open_decision
     from .solver import solve
-    sol = solve(a.players, a.stack, a.ante, bunching=a.bunching, payouts=a.icm)
+    sol = solve(a.players, a.stack, a.ante, bunching=a.bunching, payouts=a.icm, stacks=a.seat_stacks)
     pos = sol.config.positions
     cls = CLASS_INDEX[a.hand]
     if a.vs:
@@ -75,7 +87,7 @@ def cmd_ev(a):
 def cmd_table(a):
     """Print EV of every hand for one spot, sorted."""
     from .solver import solve
-    sol = solve(a.players, a.stack, a.ante, bunching=a.bunching, payouts=a.icm)
+    sol = solve(a.players, a.stack, a.ante, bunching=a.bunching, payouts=a.icm, stacks=a.seat_stacks)
     pos = sol.config.positions
     p = pos.index(a.position)
     if a.vs:
@@ -93,7 +105,7 @@ def cmd_table(a):
 def cmd_play(a):
     from .trainer import run
     run(a.players, a.stack, a.ante, a.hands, a.position, a.seed, explain=a.explain, focus=a.focus, bunching=a.bunching, payouts=a.icm,
-        hand=a.hand, vs=a.vs)
+        hand=a.hand, vs=a.vs, stacks=a.seat_stacks)
 
 
 def cmd_simulate(a):
@@ -102,7 +114,7 @@ def cmd_simulate(a):
     from .strategies import profiles
     from .table import simulate
     prof = profiles()
-    cfg = TableConfig(a.players, a.stack, a.ante, bunching=a.bunching, payouts=a.icm)
+    cfg = TableConfig(a.players, a.stack, a.ante, bunching=a.bunching, payouts=a.icm, stacks=a.seat_stacks)
     note = ("\nbb/100 = big blinds won per 100 hands. ±95% CI = 1.96 × standard deviation ÷ √hands: if the CI "
             "excludes 0 the result is statistically significant at the 5% level. 'EV' columns replace each "
             "all-in's actual outcome by equity × pot (same expected value, far less luck).")
@@ -136,7 +148,7 @@ def cmd_exploit(a):
     from .exploit import report
     from .solver import TableConfig
     from .strategies import profiles
-    print(report(TableConfig(a.players, a.stack, a.ante, bunching=a.bunching, payouts=a.icm), profiles()[a.vs]))
+    print(report(TableConfig(a.players, a.stack, a.ante, bunching=a.bunching, payouts=a.icm, stacks=a.seat_stacks), profiles()[a.vs]))
 
 
 def cmd_convergence(a):
@@ -161,7 +173,7 @@ def cmd_sessions(a):
     from .solver import TableConfig
     from .strategies import profiles
     prof = profiles()
-    r = sessions(TableConfig(a.players, a.stack, a.ante, bunching=a.bunching, payouts=a.icm), prof[a.hero], prof[a.vs], a.session_hands,
+    r = sessions(TableConfig(a.players, a.stack, a.ante, bunching=a.bunching, payouts=a.icm, stacks=a.seat_stacks), prof[a.hero], prof[a.vs], a.session_hands,
                  a.sessions, a.base_hands, a.seed)
     print(r.text())
 
@@ -169,7 +181,7 @@ def cmd_sessions(a):
 def cmd_verify(a):
     from .montecarlo import verify_spot
     from .solver import TableConfig
-    r = verify_spot(TableConfig(a.players, a.stack, a.ante, bunching=a.bunching, payouts=a.icm), a.position, a.hand, a.vs, a.samples, a.seed)
+    r = verify_spot(TableConfig(a.players, a.stack, a.ante, bunching=a.bunching, payouts=a.icm, stacks=a.seat_stacks), a.position, a.hand, a.vs, a.samples, a.seed)
     print(r.line())
     print(f"EV(fold) = {r.fold_ev:+.3f}. Simulated deals include card removal from players who folded earlier "
           "(the 'bunching' effect). " + ("The solver here models it too (--bunching)." if a.bunching else
