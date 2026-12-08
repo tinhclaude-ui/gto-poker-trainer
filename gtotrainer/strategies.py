@@ -42,10 +42,10 @@ class GTOStrategy(Strategy):
     name = "GTO"
 
     def open_prob(self, cfg, pos, cls):
-        return float(solve(cfg.players, cfg.stack, cfg.ante).subgames[pos].shove[cls])
+        return float(solve(cfg.players, cfg.stack, cfg.ante, bunching=cfg.bunching).subgames[pos].shove[cls])
 
     def call_prob(self, cfg, opener, pos, cls):
-        return float(solve(cfg.players, cfg.stack, cfg.ante).subgames[opener].call[pos][cls])
+        return float(solve(cfg.players, cfg.stack, cfg.ante, bunching=cfg.bunching).subgames[opener].call[pos][cls])
 
 
 class TopPercentStrategy(Strategy):

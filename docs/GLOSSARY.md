@@ -28,6 +28,7 @@ grouped by subject. Bracketed numbers refer to the references in ALGORITHM.md.
 | **Range** | The set of hands (with frequencies) a player takes an action with, e.g. "UTG shoves 10.8% of hands". |
 | **Range chart / grid** | 13×13 table of all classes: pairs on the diagonal, suited above it, offsuit below. |
 | **Blocker / card removal** | Holding a card makes it less likely the opponent has hands containing that card (e.g. holding an ace halves the AA combos they can have). |
+| **Card bunching** | Players who fold tend to hold low cards, so the players left to act are slightly more likely to hold strong ones. Measured in MONTE_CARLO.md §4. |
 | **Fold equity** | The value gained when opponents fold to your bet. The reason weak hands can be profitable shoves. |
 | **Pot odds** | Price of a call relative to the final pot: call ÷ (final pot). It is the minimum equity a call needs to break even. |
 | **bb/100** | Big blinds won per 100 hands, the standard win-rate unit. |
@@ -54,6 +55,12 @@ grouped by subject. Bracketed numbers refer to the references in ALGORITHM.md.
 | **95% confidence interval** | Mean ± 1.96 standard errors. If it excludes 0, the result is statistically significant at the 5% level. |
 | **Variance** | Square of the standard deviation. In poker, the short-term luck that hides true win rates. |
 | **Variance reduction / all-in adjustment** | Replacing a random outcome by its expected value (equity × pot) keeps the mean but removes board luck, so fewer hands are needed. |
+| **Exact enumeration** | Scoring every possible remaining board instead of sampling. Gives an answer with no sampling error when the number of boards is small enough. |
+| **Bootstrap** | Estimating a distribution by resampling observed data with replacement [Efron 1979]. Used to build simulated sessions from real simulated hands. |
+| **Block bootstrap** | Bootstrap that resamples consecutive blocks (here one orbit of the table) to keep structure within each block. |
+| **Normal approximation** | Treating a sum of many independent results as normally distributed (central limit theorem), e.g. P(losing session) ≈ Φ(−μ√n/σ). |
+| **Drawdown / downswing** | The largest fall in cumulative results from a high point to a later low. |
+| **Sample size to prove a win rate** | Hands needed before the 95% confidence interval excludes zero: n > (1.96 σ / μ)². |
 | **Statistical significance** | When a result is unlikely to be explained by chance alone under the stated model. |
 
 ## Game theory and algorithms

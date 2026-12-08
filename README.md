@@ -15,11 +15,15 @@ A game-theory-optimal (GTO) push/fold solver and trainer for **8-handed**
   equity, your equity against the range) and tracks your progress across sessions.
 * **Simulator:** plays tens of thousands of hands between GTO and leaky
   opponents and reports win rates in bb/100 with 95% confidence intervals.
+* **Monte Carlo lab:** an equity calculator for any hands, ranges and board
+  (exact when possible) and a session simulator that shows how much a winning
+  player's results swing and how many hands it takes to prove an edge.
 
 Start with [docs/ALGORITHM.md](docs/ALGORITHM.md) for how it works, with citations,
 [docs/GLOSSARY.md](docs/GLOSSARY.md) for every term, and
 [docs/RESULTS.md](docs/RESULTS.md) for ranges and simulation results, and
 [docs/STUDY_GUIDE.md](docs/STUDY_GUIDE.md) for a lesson plan with range tables in standard notation.
+[docs/MONTE_CARLO.md](docs/MONTE_CARLO.md) covers the equity calculator and the session (variance) simulator.
 
 ## Quick start
 
@@ -52,18 +56,23 @@ EV(call) = 0.411×20.00 − 10 = -1.78 bb; EV(fold) = -1.00 bb.
 | `ev --position BB --vs BTN --hand K9o` | The full EV and probability breakdown for one decision. |
 | `table --position SB` | EV of shove and fold for all 169 hands, sorted. |
 | `simulate [--hands 40000] [--seats gto,nit,...]` | Bot simulations with confidence intervals. |
+| `equity AhKh "QQ+,AJs+" [--board Th9h2c]` | Monte Carlo (or exact) equity for hands or ranges, 2–9 players, any board. |
+| `sessions [--vs station] [--session-hands 1000]` | Bootstrap session simulator: losing-session odds, downswings, hands needed to prove a win rate. |
+| `verify --position SB --hand Q7o` | Check a solver EV by simulating real deals. Measures the card-bunching effect the model ignores. |
 | `exploit --vs station` | Best response to a leaky player type: how to deviate from GTO and what it is worth. |
 | `convergence [--svg out.svg]` | Exploitability vs iterations for vanilla CFR and CFR+. |
 | `export` | Write solutions as JSON for the web trainer. |
 | `python scripts/make_docs.py` | Regenerate docs/RESULTS.md and the study-guide range tables. |
 | `build-equity [--samples 100000]` | Rebuild the equity table (about 17 minutes on 4 cores). |
 
-All commands accept `--players` (2–9), `--stack` (bb) and `--ante` (bb).
+All commands accept `--players` (2–9), `--stack` (bb), `--ante` (bb) and `--bunching`, which
+accounts for the cards held by players who folded, using a Monte Carlo estimate (see
+[MONTE_CARLO.md §4](docs/MONTE_CARLO.md#4-checking-the-solver-with-simulation-the-bunching-effect)).
 
 ## Web trainer
 
 `web/` is a browser version of the trainer: a felt table, the range grid for each
-spot, a **range quiz** (paint the range you think GTO plays, then get scored by
+spot, a **Monte Carlo lab** (session simulator and equity calculator), a **range quiz** (paint the range you think GTO plays, then get scored by
 EV lost), optional antes, and progress charts stored in your browser.
 
 ```bash
@@ -87,8 +96,8 @@ python -m http.server -d web 8000    # then open http://localhost:8000
 
 ## Model assumptions
 
-Push/fold only, equal stacks, at most one caller (no overcalls), cards held by
-players who folded earlier are not removed from the deck, chip EV (no ICM).
+Push/fold only, equal stacks, at most one caller (no overcalls), chip EV (no ICM).
+Cards held by players who folded earlier are ignored by default, and `--bunching` corrects for them.
 Each assumption and why it was chosen is in
 [ALGORITHM.md §12](docs/ALGORITHM.md#12-approximations-and-limits). Push/fold is
 accurate for short stacks (about 15 bb or less). Deeper stacks need raise-sizing and

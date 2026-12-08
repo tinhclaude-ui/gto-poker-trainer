@@ -13,6 +13,8 @@ def _table_args(p, players=8, stack=10.0):
     p.add_argument("--players", type=int, default=players, help="table size 2-9 (default %(default)s)")
     p.add_argument("--stack", type=float, default=stack, help="effective stack in big blinds (default %(default)s)")
     p.add_argument("--ante", type=float, default=0.0, help="ante per player in bb (default 0)")
+    p.add_argument("--bunching", action="store_true",
+                   help="account for cards held by players who folded (Monte Carlo estimate, slower first solve)")
 
 
 def cmd_build_equity(a):
@@ -26,7 +28,7 @@ def cmd_chart(a):
     from .analysis import chart
     from .notation import to_notation
     from .solver import range_percent, solve
-    sol = solve(a.players, a.stack, a.ante)
+    sol = solve(a.players, a.stack, a.ante, bunching=a.bunching)
     pos = sol.config.positions
     print(f"{a.players}-handed, {a.stack:g} bb, ante {a.ante:g}: exploitability {sol.exploitability*1000:.3f} mbb/hand\n")
     if a.vs:
@@ -50,7 +52,7 @@ def cmd_chart(a):
 def cmd_ev(a):
     from .analysis import call_decision, open_decision
     from .solver import solve
-    sol = solve(a.players, a.stack, a.ante)
+    sol = solve(a.players, a.stack, a.ante, bunching=a.bunching)
     pos = sol.config.positions
     cls = CLASS_INDEX[a.hand]
     if a.vs:
@@ -63,7 +65,7 @@ def cmd_ev(a):
 def cmd_table(a):
     """Print EV of every hand for one spot, sorted."""
     from .solver import solve
-    sol = solve(a.players, a.stack, a.ante)
+    sol = solve(a.players, a.stack, a.ante, bunching=a.bunching)
     pos = sol.config.positions
     p = pos.index(a.position)
     if a.vs:
@@ -80,7 +82,7 @@ def cmd_table(a):
 
 def cmd_play(a):
     from .trainer import run
-    run(a.players, a.stack, a.ante, a.hands, a.position, a.seed, explain=a.explain, focus=a.focus)
+    run(a.players, a.stack, a.ante, a.hands, a.position, a.seed, explain=a.explain, focus=a.focus, bunching=a.bunching)
 
 
 def cmd_simulate(a):
@@ -89,7 +91,7 @@ def cmd_simulate(a):
     from .strategies import profiles
     from .table import simulate
     prof = profiles()
-    cfg = TableConfig(a.players, a.stack, a.ante)
+    cfg = TableConfig(a.players, a.stack, a.ante, bunching=a.bunching)
     note = ("\nbb/100 = big blinds won per 100 hands. ±95% CI = 1.96 × standard deviation ÷ √hands: if the CI "
             "excludes 0 the result is statistically significant at the 5% level. 'EV' columns replace each "
             "all-in's actual outcome by equity × pot (same expected value, far less luck).")
@@ -123,7 +125,7 @@ def cmd_exploit(a):
     from .exploit import report
     from .solver import TableConfig
     from .strategies import profiles
-    print(report(TableConfig(a.players, a.stack, a.ante), profiles()[a.vs]))
+    print(report(TableConfig(a.players, a.stack, a.ante, bunching=a.bunching), profiles()[a.vs]))
 
 
 def cmd_convergence(a):
@@ -136,6 +138,31 @@ def cmd_convergence(a):
     if a.svg:
         Path(a.svg).write_text(to_svg(curves, f"Exploitability vs iterations ({a.players}-handed, {a.stack:g} bb)"))
         print(f"wrote {a.svg}")
+
+
+def cmd_equity(a):
+    from .montecarlo import equity
+    print(equity(a.players, a.board, a.samples, a.seed).table())
+
+
+def cmd_sessions(a):
+    from .montecarlo import sessions
+    from .solver import TableConfig
+    from .strategies import profiles
+    prof = profiles()
+    r = sessions(TableConfig(a.players, a.stack, a.ante, bunching=a.bunching), prof[a.hero], prof[a.vs], a.session_hands,
+                 a.sessions, a.base_hands, a.seed)
+    print(r.text())
+
+
+def cmd_verify(a):
+    from .montecarlo import verify_spot
+    from .solver import TableConfig
+    r = verify_spot(TableConfig(a.players, a.stack, a.ante, bunching=a.bunching), a.position, a.hand, a.vs, a.samples, a.seed)
+    print(r.line())
+    print(f"EV(fold) = {r.fold_ev:+.3f}. Simulated deals include card removal from players who folded earlier "
+          "(the 'bunching' effect). " + ("The solver here models it too (--bunching)." if a.bunching else
+          "The plain solver ignores it, so 'diff' measures it; add --bunching to model it."))
 
 
 def cmd_stats(a):
@@ -151,6 +178,8 @@ def cmd_export(a):
             for ante in a.antes:
                 key = f"{players}max_{st:g}" + (f"_a{ante:g}" if ante else "")
                 out[key] = as_dict(solve(players, st, ante))
+                if players > 2 and not a.no_bunching:  # heads-up has no folded players
+                    out[key + "_b"] = as_dict(solve(players, st, ante, bunching=True))
                 print(f"solved {players}-max {st:g} bb ante {ante:g}", file=sys.stderr)
     Path(a.out).write_text(json.dumps(out, separators=(",", ":")))
     from .equity import load_tables
@@ -218,6 +247,33 @@ def main(argv=None):
     p.add_argument("--svg", help="also write an SVG plot to this path")
     p.set_defaults(fn=cmd_convergence)
 
+    p = sub.add_parser("equity", help="Monte Carlo / exact equity: hands or ranges, any board")
+    p.add_argument("players", nargs="+", help='hands or ranges, e.g. AhKh "QQ+,AJs+" any')
+    p.add_argument("--board", help="0-5 board cards, e.g. Th9h2c")
+    p.add_argument("--samples", type=int, default=100000)
+    p.add_argument("--seed", type=int, default=0)
+    p.set_defaults(fn=cmd_equity)
+
+    p = sub.add_parser("sessions", help="Monte Carlo session results: variance, losing streaks, sample size")
+    _table_args(p)
+    p.add_argument("--hero", default="gto", choices=["gto", "nit", "maniac", "station", "scared", "random"])
+    p.add_argument("--vs", default="station", choices=["gto", "nit", "maniac", "station", "scared", "random"],
+                   help="profile for every other seat (default: station)")
+    p.add_argument("--session-hands", type=int, default=1000)
+    p.add_argument("--sessions", type=int, default=5000)
+    p.add_argument("--base-hands", type=int, default=40000, help="real hands simulated before resampling")
+    p.add_argument("--seed", type=int, default=0)
+    p.set_defaults(fn=cmd_sessions)
+
+    p = sub.add_parser("verify", help="check a solver EV by simulating real deals (measures card bunching)")
+    _table_args(p)
+    p.add_argument("--position", required=True)
+    p.add_argument("--hand", required=True)
+    p.add_argument("--vs", help="opener position, for a calling decision")
+    p.add_argument("--samples", type=int, default=20000)
+    p.add_argument("--seed", type=int, default=0)
+    p.set_defaults(fn=cmd_verify)
+
     p = sub.add_parser("stats", help="your progress across trainer sessions")
     p.add_argument("--history", help="path to history.jsonl")
     p.set_defaults(fn=cmd_stats)
@@ -227,6 +283,7 @@ def main(argv=None):
     p.add_argument("--stacks", type=float, nargs="+", default=[5, 8, 10, 12, 15, 20])
     p.add_argument("--antes", type=float, nargs="+", default=[0.0, 0.125], help="antes in bb (default 0 and 0.125)")
     p.add_argument("--out", default="web/solutions.json")
+    p.add_argument("--no-bunching", action="store_true", help="skip the card-bunching variants")
     p.set_defaults(fn=cmd_export)
 
     a = ap.parse_args(argv)

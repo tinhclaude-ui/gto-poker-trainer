@@ -140,7 +140,15 @@ class SimResult:
 
 
 def simulate(cfg: TableConfig, players: list[Strategy], hands: int, seed: int = 0) -> SimResult:
-    """Seat `players` (one strategy per seat) and play `hands` hands, rotating the button.
+    res, res_ev = simulate_detailed(cfg, players, hands, seed)
+    return SimResult([p.name for p in players], len(res), res.mean(0), res.std(0, ddof=1),
+                     res_ev.mean(0), res_ev.std(0, ddof=1))
+
+
+def simulate_detailed(cfg: TableConfig, players: list[Strategy], hands: int, seed: int = 0):
+    """Per-hand results: arrays (hands, players) of realised and all-in-adjusted chips.
+
+    Seat `players` (one strategy per seat) and play `hands` hands, rotating the button.
 
     Every player plays every position equally often (hands is rounded up to a
     multiple of the table size), so results do not depend on seat luck.
@@ -159,5 +167,4 @@ def simulate(cfg: TableConfig, players: list[Strategy], hands: int, seed: int = 
         for pos in range(n):
             res[h, seat_of_pos[pos]] = rec.net[pos]
             res_ev[h, seat_of_pos[pos]] = rec.net_ev[pos]
-    return SimResult([p.name for p in players], total, res.mean(0), res.std(0, ddof=1),
-                     res_ev.mean(0), res_ev.std(0, ddof=1))
+    return res, res_ev

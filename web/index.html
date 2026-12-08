@@ -83,6 +83,19 @@ button:disabled{opacity:.4;cursor:default}
 .quizrow{display:grid;grid-template-columns:minmax(0,560px) minmax(0,1fr);gap:24px;align-items:start}
 @media(max-width:800px){.quizrow{grid-template-columns:minmax(0,1fr)}}
 .qsel select{background:var(--panel);color:var(--ink);border-color:var(--line)}
+.lab{max-width:1240px;margin:auto;padding:0 max(4vw,16px) 28px}
+.labrow{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:900px){.labrow{grid-template-columns:minmax(0,1fr)}}
+.lab label{display:flex;flex-direction:column;font-size:13px;color:var(--mute);gap:2px}
+.lab select,.lab input{font:16px Inter,sans-serif;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);min-height:44px}
+.lab input{width:100%}
+.labctl{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:8px 0 12px}
+.fig.tall{height:300px}
+#mc-figs{grid-template-columns:repeat(auto-fit,minmax(7em,1fr))}
+#mc-figs b{font-size:22px}
+.eqrows{display:grid;gap:8px}
+.eqbar{height:10px;border-radius:5px;background:var(--line);overflow:hidden}
+.eqbar i{display:block;height:100%;background:var(--red)}
 .stats{max-width:1240px;margin:auto;padding:0 max(4vw,16px) 28px}
 .figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:10px;margin:8px 0 14px}
 .figs div{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
@@ -110,6 +123,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
     <label for="cfg-players">Table<select id="cfg-players"><option value="8">8-handed</option><option value="2">Heads-up</option></select></label>
     <label for="cfg-stack">Stacks<select id="cfg-stack"><option>5</option><option>8</option><option selected>10</option><option>12</option><option>15</option><option>20</option></select></label>
     <label for="cfg-ante">Ante<select id="cfg-ante"><option value="0">None</option><option value="0.125">12.5% of BB</option></select></label>
+    <label for="cfg-bunch">Folded cards<select id="cfg-bunch"><option value="">Ignore (standard)</option><option value="b">Account for bunching</option></select></label>
     <label for="cfg-drill">Drill<select id="cfg-drill"><option value="">All spots</option><option value="open">Opens only</option><option value="call">Facing a shove</option><option value="leaks">My leaks</option></select></label>
     <label for="cfg-pos">Your seat<select id="cfg-pos"><option value="">Random</option></select></label>
   </div>
@@ -150,6 +164,37 @@ td.n,th.n{text-align:right;white-space:nowrap}
     </div>
   </div>
 </section>
+<section class="lab" id="lab">
+  <h2>Monte Carlo lab</h2>
+  <p class="muted">Simulate real hands to see what a win rate looks like in practice, or estimate any equity by random sampling.</p>
+  <div class="labrow">
+    <div class="panel">
+      <h2 style="font-size:22px">Session simulator</h2>
+      <div class="labctl">
+        <label for="mc-hero">You play<select id="mc-hero"></select></label>
+        <label for="mc-vs">Everyone else<select id="mc-vs"></select></label>
+        <label for="mc-hands">Hands per session<select id="mc-hands"><option>250</option><option selected>1000</option><option>5000</option></select></label>
+        <label for="mc-n">Sessions<select id="mc-n"><option>20</option><option selected>60</option><option>200</option></select></label>
+        <button class="b-shove" id="mc-run">Run simulation</button>
+      </div>
+      <div class="fig tall"><svg id="mc-svg"></svg></div>
+      <div class="figs" id="mc-figs"></div>
+      <p class="muted" id="mc-note">Each grey line is one session of real dealt hands at the table settings above. The red dashed line is the expected result (all-in-adjusted win rate × hands).</p>
+    </div>
+    <div class="panel">
+      <h2 style="font-size:22px">Equity calculator</h2>
+      <p class="muted" style="margin-top:0">Hands (AhKh) or ranges (QQ+, AJs+, KQo, 77-55, any). Ties count as half.</p>
+      <div class="eqrows">
+        <label for="eq-p1">Player 1<input id="eq-p1" value="AhKh" autocomplete="off"></label>
+        <label for="eq-p2">Player 2<input id="eq-p2" value="QQ+, AJs+" autocomplete="off"></label>
+        <label for="eq-p3">Player 3 (optional)<input id="eq-p3" value="" autocomplete="off"></label>
+        <label for="eq-board">Board (optional)<input id="eq-board" value="" placeholder="e.g. Th9h2c" autocomplete="off"></label>
+      </div>
+      <div class="labctl"><button class="b-shove" id="eq-run">Calculate</button><span class="muted">50,000 samples</span></div>
+      <div id="eq-out"></div>
+    </div>
+  </div>
+</section>
 <section class="stats">
   <h2 id="stats-title">Your progress</h2>
   <div class="figs" id="figs"></div>
@@ -158,7 +203,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
     <div><h2>Biggest leaks</h2><div class="scroll"><table id="leaks"><thead><tr><th>Spot</th><th>Hand</th><th>You</th><th class="n">Times</th><th class="n">EV lost</th></tr></thead><tbody></tbody></table></div>
     <p><button class="b-fold" id="b-reset">Reset history</button></p></div>
   </div>
-  <p class="muted">Model: everyone has the same stack, players either fold or go all-in, at most one caller, payouts in chips (no ICM). Equities are Monte Carlo estimates (±0.16 percentage points). Your history is kept only in this browser.</p>
+  <p class="muted">Model: everyone has the same stack, players either fold or go all-in, at most one caller, payouts in chips (no ICM). "Account for bunching" adjusts for the cards that folded players took, using a Monte Carlo estimate. Equities are Monte Carlo estimates (±0.16 percentage points). Your history is kept only in this browser.</p>
 </section>
 <script>
 {
@@ -210,7 +255,8 @@ function evaluate(cards) {
 let state = null, history = [];
 try { history = JSON.parse(localStorage.getItem("gto-trainer-history-v1") || "[]"); } catch (e) { history = []; }
 const save = () => { try { localStorage.setItem("gto-trainer-history-v1", JSON.stringify(history)); } catch (e) {} };
-const cfgKey = () => `${$("cfg-players").value}max_${$("cfg-stack").value}` + ($("cfg-ante").value !== "0" ? `_a${$("cfg-ante").value}` : "");
+const cfgKey = () => `${$("cfg-players").value}max_${$("cfg-stack").value}` + ($("cfg-ante").value !== "0" ? `_a${$("cfg-ante").value}` : "")
+  + ($("cfg-bunch").value && $("cfg-players").value !== "2" ? "_b" : "");
 const sol = () => SOL[cfgKey()];
 const posted = s => { const p = new Array(s.players).fill(s.ante); p[s.players - 2] += 0.5; p[s.players - 1] += 1; return p; };
 const shuffle = () => { const d = [...Array(52).keys()]; for (let i = 51; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; } return d; };
@@ -285,6 +331,7 @@ function analyse(s, st) {
     for (const [qn, p, eq, pot, rp] of parts) if (p >= 0.005)
       lines.push(`${qn} calls ${pct(p)} of the time (range ${rp.toFixed(1)}%). Your equity vs that range is ${pct(eq)}, so when called: ${eq.toFixed(3)} × ${pot.toFixed(1)} − ${S} = ${f2(eq * pot - S)} bb.`);
     lines.push(`EV(shove) = Σ probability × payoff = ${f2(sg.ev_shove[i])} bb.`);
+    if (cfgKey().endsWith("_b")) lines.push("Bunching mode: the EVs and ranges account for the cards folded players took. The breakdown above uses a fresh deck, so its numbers differ slightly.");
     return { ev: { shove: sg.ev_shove[i], fold: sg.ev_fold + 0 }, gto: { shove: sg.shove[i], fold: 1 - sg.shove[i] }, lines,
              range: sg.shove, rangeLabel: `${P[st.hero]} shoving range when folded to: ${rangePct(sg.shove).toFixed(1)}% of hands` };
   }
@@ -300,6 +347,7 @@ function analyse(s, st) {
   lines.push(`Pot odds: you call ${risk.toFixed(2)} bb more to win a ${pot.toFixed(2)} bb pot, so you need ${risk.toFixed(2)} ÷ ${pot.toFixed(2)} = ${pct(risk / pot)} equity.`);
   lines.push(`Your equity vs that range (blockers included) is ${pct(eq)}: ${eq >= risk / pot ? "enough" : "not enough"}.`);
   lines.push(`EV(call) = ${eq.toFixed(3)} × ${pot.toFixed(2)} − ${S} = ${f2(cq.ev_call[i])} bb; EV(fold) = ${f2(cq.ev_fold)} bb.`);
+  if (cfgKey().endsWith("_b")) lines.push("Bunching mode: the EVs account for the cards folded players took. The equity above uses a fresh deck, so the formula is approximate.");
   return { ev: { call: cq.ev_call[i], fold: cq.ev_fold }, gto: { call: cq.call[i], fold: 1 - cq.call[i] }, lines,
            range: cq.call, rangeLabel: `${P[st.hero]} calling range vs ${P[o]} shove: ${rangePct(cq.call).toFixed(1)}% of hands` };
 }
@@ -500,6 +548,152 @@ $("q-clear").onclick = () => { qPaint.fill(0); qChecked = false; renderQuiz(fals
 $("q-random").onclick = () => { const sel = $("q-spot"); sel.value = String(Math.floor(Math.random() * sel.options.length)); qPaint.fill(0); qChecked = false; renderQuiz(false); };
 $("q-spot").onchange = () => { qPaint.fill(0); qChecked = false; renderQuiz(false); };
 
+/* ---- Monte Carlo lab ---- */
+let STRENGTH = null;
+function strengthPct() {
+  if (STRENGTH) return STRENGTH;
+  const n = 169, eqr = new Float64Array(n);
+  for (let i = 0; i < n; i++) { let t = 0; for (let j = 0; j < n; j++) t += W[i * n + j] * EQ[i][j]; eqr[i] = t / WROW[i]; }
+  const order = [...Array(n).keys()].sort((a, b) => eqr[b] - eqr[a]);
+  STRENGTH = new Float64Array(n); let cum = 0;
+  for (const i of order) { STRENGTH[i] = cum / 1326; cum += sizeOf(i); }
+  return STRENGTH;
+}
+const PROFILES = {
+  gto: { name: "GTO" },
+  nit: { name: "Nit (shoves top 8%, calls top 5%)", open: 0.08, call: 0.05 },
+  maniac: { name: "Maniac (shoves top 45%, calls top 30%)", open: 0.45, call: 0.30 },
+  station: { name: "Calling station (calls top 45%)", open: null, call: 0.45 },
+  scared: { name: "Scared caller (calls top 4%)", open: null, call: 0.04 },
+  random: { name: "Random (50/50)", open: 0.5, call: 0.5, random: true },
+};
+function profOpen(key, s, p, cls) { const pr = PROFILES[key];
+  if (pr.random) return 0.5; if (key === "gto" || pr.open === null) return s.subgames[s.positions[p]].shove[cls];
+  return strengthPct()[cls] < pr.open ? 1 : 0; }
+function profCall(key, s, o, p, cls) { const pr = PROFILES[key];
+  if (pr.random) return 0.5; if (key === "gto") return s.subgames[s.positions[o]].callers[s.positions[p]].call[cls];
+  return strengthPct()[cls] < pr.call ? 1 : 0; }
+function simHand(s, seatProf, post, D) {
+  const n = s.players, deck = shuffle(), cls = [], hole = [];
+  for (let p = 0; p < n; p++) { hole.push([deck[2 * p], deck[2 * p + 1]]); cls.push(classOf(deck[2 * p], deck[2 * p + 1])); }
+  let o = null, c = null;
+  for (let p = 0; p < n && c === null; p++) {
+    if (o === null) { if (p === n - 1) break; if (Math.random() < profOpen(seatProf[p], s, p, cls[p])) o = p; }
+    else if (Math.random() < profCall(seatProf[p], s, o, p, cls[p])) c = p;
+  }
+  const net = post.map(x => -x); let adj = null;
+  if (o === null) net[n - 1] += D;
+  else if (c === null) net[o] += D;
+  else { const S = s.stack, pot = 2 * S + D - post[o] - post[c], board = deck.slice(2 * n, 2 * n + 5);
+    const so = evaluate([...hole[o], ...board]), sc = evaluate([...hole[c], ...board]), sh = so > sc ? 1 : so < sc ? 0 : 0.5;
+    adj = net.slice(); net[o] = -S + sh * pot; net[c] = -S + (1 - sh) * pot;
+    const e = EQ[cls[o]][cls[c]]; adj[o] = -S + e * pot; adj[c] = -S + (1 - e) * pot; }
+  return [net, adj || net];
+}
+let mcBusy = false;
+function runSim() {
+  if (mcBusy) return; mcBusy = true; $("mc-run").disabled = true;
+  const s = sol(), n = s.players, post = posted(s), D = post.reduce((a, b) => a + b, 0);
+  const hero = $("mc-hero").value, vs = $("mc-vs").value, H = +$("mc-hands").value, N = +$("mc-n").value;
+  const step = Math.max(1, Math.floor(H / 150)), paths = [], finals = [], downs = [];
+  let sumAdj = 0, sumNet = 0, sumSq = 0, cnt = 0, k = 0;
+  const one = () => {
+    let cum = 0, peak = 0, dd = 0; const path = [0];
+    for (let h = 0; h < H; h++) {
+      const heroPos = h % n, seatProf = []; for (let p = 0; p < n; p++) seatProf.push(p === heroPos ? hero : vs);
+      const [net, adj] = simHand(s, seatProf, post, D);
+      cum += net[heroPos]; sumAdj += adj[heroPos]; sumNet += net[heroPos]; sumSq += net[heroPos] ** 2; cnt++;
+      peak = Math.max(peak, cum); dd = Math.max(dd, peak - cum);
+      if ((h + 1) % step === 0) path.push(cum);
+    }
+    paths.push(path); finals.push(cum); downs.push(dd);
+  };
+  const tick = () => {
+    const t0 = performance.now();
+    while (k < N && performance.now() - t0 < 40) { one(); k++; }
+    $("mc-run").textContent = `Running… ${k}/${N}`;
+    const wr = sumAdj / cnt, sd = Math.sqrt(Math.max(sumSq / cnt - (sumNet / cnt) ** 2, 0));
+    drawSim(paths, H, step, wr); simFigs(finals, downs, wr, sd, H, cnt);
+    if (k < N) setTimeout(tick, 0); else { mcBusy = false; $("mc-run").disabled = false; $("mc-run").textContent = "Run simulation"; }
+  };
+  tick();
+}
+function drawSim(paths, H, step, wr) {
+  const sv = $("mc-svg"), Wd = sv.clientWidth, Ht = sv.clientHeight; if (!Wd) return;
+  const all = paths.flat().concat([0, wr * H]), lo = Math.min(...all), hi = Math.max(...all);
+  const m = { l: 52, r: 14, t: 12, b: 28 }, X = i => m.l + (Wd - m.l - m.r) * (i * step) / H, Y = v => m.t + (Ht - m.t - m.b) * (hi - v) / ((hi - lo) || 1);
+  const ticks = [lo, 0, hi].map(v => `<line x1="${m.l}" x2="${Wd - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end" font-size="12" fill="currentColor">${v.toFixed(0)} bb</text>`).join("");
+  const lines = paths.map(p => `<path d="${p.map((v, i) => (i ? "L" : "M") + X(i).toFixed(1) + " " + Y(v).toFixed(1)).join("")}" fill="none" stroke="var(--mute)" stroke-opacity=".35" stroke-width="1.2"/>`).join("");
+  const ev = `<line x1="${X(0)}" y1="${Y(0)}" x2="${X(H / step)}" y2="${Y(wr * H)}" stroke="var(--red)" stroke-width="2.5" stroke-dasharray="6 4"/>`;
+  sv.innerHTML = ticks + lines + ev + `<text x="${Wd - m.r}" y="${Ht - 8}" text-anchor="end" font-size="12" fill="currentColor">${H.toLocaleString()} hands</text>`;
+}
+function simFigs(finals, downs, wr, sd, H, cnt) {
+  const srt = finals.slice().sort((a, b) => a - b), q = f => srt[Math.min(srt.length - 1, Math.floor(f * srt.length))];
+  const need = wr > 0 ? Math.round((1.96 * sd / wr) ** 2) : null, dsr = downs.slice().sort((a, b) => a - b);
+  const figs = [
+    [`${(100 * wr).toFixed(1)}`, "Win rate, bb/100 (all-in-adjusted)"],
+    [`${(100 * finals.filter(x => x < 0).length / finals.length).toFixed(0)}%`, "Sessions that ended down"],
+    [`${q(0.05).toFixed(0)} / ${q(0.5).toFixed(0)} / ${q(0.95).toFixed(0)}`, "5% / median / 95% session result (bb)"],
+    [`${dsr[Math.floor(dsr.length / 2)].toFixed(0)} bb`, "Median worst downswing"],
+    [need ? need.toLocaleString() : "never", "Hands to prove the win rate (95% CI excludes 0)"],
+  ];
+  $("mc-figs").innerHTML = figs.map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join("");
+}
+
+/* equity calculator (same method as gtotrainer/montecarlo.py) */
+function parseRange(text) {
+  text = text.trim(); const out = new Set(), key = (a, b) => a < b ? a * 52 + b : b * 52 + a;
+  if (/^(any|random|100%)$/i.test(text)) { COMBOS.forEach(([a, b]) => out.add(key(a, b))); return [...out]; }
+  const R = c => RANKS.indexOf(c.toUpperCase()), card = t => R(t[0]) * 4 + SUITS.indexOf(t[1].toLowerCase());
+  const cls = (hi, lo, kind) => { if (kind === "p") { for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) out.add(key(hi * 4 + a, hi * 4 + b)); }
+    else for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) if ((a === b) === (kind === "s")) out.add(key(hi * 4 + a, lo * 4 + b)); };
+  for (const tok of text.split(/[,\s]+/).filter(Boolean)) {
+    let m = tok.match(/^([2-9TJQKA][cdhs])([2-9TJQKA][cdhs])$/i);
+    if (m) { const a = card(m[1]), b = card(m[2]); if (a === b) throw new Error(`duplicate card in ${tok}`); out.add(key(a, b)); continue; }
+    m = tok.match(/^([2-9TJQKA])([2-9TJQKA])([so]?)(\+?)(?:-([2-9TJQKA])([2-9TJQKA])([so]?))?$/i);
+    if (!m) throw new Error(`cannot read "${tok}"`);
+    const r1 = R(m[1]), r2 = R(m[2]), kind = (m[3] || "").toLowerCase(), plus = !!m[4];
+    if (r1 === r2) { const lo = m[5] ? R(m[5]) : r1, top = plus ? 12 : r1; for (let r = Math.min(lo, r1); r <= top; r++) cls(r, r, "p"); continue; }
+    const hi = Math.max(r1, r2), lo = Math.min(r1, r2), kinds = kind ? [kind] : ["s", "o"];
+    let ks = [lo]; if (m[5]) { const k2 = Math.min(R(m[5]), R(m[6])); ks = []; for (let k = Math.min(lo, k2); k <= Math.max(lo, k2); k++) ks.push(k); }
+    else if (plus) { ks = []; for (let k = lo; k < hi; k++) ks.push(k); }
+    for (const k of ks) for (const kd of kinds) cls(hi, k, kd);
+  }
+  if (!out.size) throw new Error(`empty range "${text}"`);
+  return [...out];
+}
+function runEquity() {
+  const out = $("eq-out");
+  try {
+    const names = ["eq-p1", "eq-p2", "eq-p3"].map(id => $(id).value.trim()).filter(Boolean);
+    if (names.length < 2) throw new Error("enter at least two players");
+    const bt = $("eq-board").value.match(/[2-9TJQKA][cdhs]/gi) || [];
+    const board = bt.map(t => RANKS.indexOf(t[0].toUpperCase()) * 4 + SUITS.indexOf(t[1].toLowerCase()));
+    if (board.length > 5 || new Set(board).size !== board.length) throw new Error("board must be 0 to 5 different cards");
+    const ranges = names.map(nm => parseRange(nm).map(k => [Math.floor(k / 52), k % 52]).filter(([a, b]) => !board.includes(a) && !board.includes(b)));
+    if (ranges.some(r => !r.length)) throw new Error("a range has no hands left after removing the board cards");
+    const P = names.length, eq = new Float64Array(P), sq = new Float64Array(P), N = 50000; let got = 0, tries = 0;
+    while (got < N && tries < N * 50) {
+      tries++;
+      const hands = ranges.map(r => r[Math.floor(Math.random() * r.length)]), used = new Set(board);
+      let ok = true; for (const [a, b] of hands) { if (used.has(a) || used.has(b)) { ok = false; break; } used.add(a); used.add(b); }
+      if (!ok) continue;
+      const bd = board.slice(); while (bd.length < 5) { const c = Math.floor(Math.random() * 52); if (!used.has(c)) { used.add(c); bd.push(c); } }
+      const sc = hands.map(h => evaluate([...h, ...bd])), best = Math.max(...sc), w = sc.filter(x => x === best).length;
+      for (let k = 0; k < P; k++) { const v = sc[k] === best ? 1 / w : 0; eq[k] += v; sq[k] += v * v; }
+      got++;
+    }
+    if (got < 100) throw new Error("these ranges almost always share cards");
+    out.innerHTML = names.map((nm, k) => { const m = eq[k] / got, se = Math.sqrt(Math.max(sq[k] / got - m * m, 0) / got);
+      return `<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;gap:8px"><span>${nm.replace(/[<>&"]/g, "")}</span><b class="num" style="font-size:22px">${(100 * m).toFixed(1)}%</b></div><div class="eqbar"><i style="width:${(100 * m).toFixed(1)}%"></i></div><small class="muted">±${(196 * se).toFixed(1)} points (95% confidence)</small></div>`; }).join("")
+      + `<p class="muted">${got.toLocaleString()} random deals. Error shrinks as 1/√samples: 4× the samples halves it.</p>`;
+  } catch (e) { out.innerHTML = `<p class="v-bad">${String(e.message).replace(/[<>&]/g, "")}</p>`; }
+}
+$("mc-hero").innerHTML = Object.entries(PROFILES).map(([k, v]) => `<option value="${k}">${v.name}</option>`).join("");
+$("mc-vs").innerHTML = Object.entries(PROFILES).map(([k, v]) => `<option value="${k}" ${k === "station" ? "selected" : ""}>${v.name}</option>`).join("");
+$("mc-run").onclick = runSim;
+$("eq-run").onclick = runEquity;
+
 function fillPositions() {
   const P = sol().positions, sel = $("cfg-pos"), cur = sel.value;
   sel.innerHTML = `<option value="">Random</option>` + P.map(p => `<option ${p === cur ? "selected" : ""}>${p}</option>`).join("");
@@ -508,14 +702,14 @@ $("b-shove").onclick = () => answer("shove");
 $("b-fold").onclick = () => answer("fold");
 $("b-next").onclick = newHand;
 $("b-reset").onclick = () => { history = []; save(); renderStats(); };
-["cfg-players", "cfg-stack", "cfg-ante"].forEach(id => $(id).onchange = () => { fillPositions(); fillQuizSpots(); renderQuiz(false); newHand(); });
+["cfg-players", "cfg-stack", "cfg-ante", "cfg-bunch"].forEach(id => $(id).onchange = () => { fillPositions(); fillQuizSpots(); renderQuiz(false); newHand(); });
 $("cfg-pos").onchange = newHand;
 $("cfg-drill").onchange = newHand;
-document.addEventListener("keydown", e => { if (e.target.tagName === "SELECT" || !state) return;
+document.addEventListener("keydown", e => { if (["SELECT", "INPUT", "TEXTAREA"].includes(e.target.tagName) || !state) return;
   const k = e.key.toLowerCase(); if (k === "s" || k === "c") answer("shove"); else if (k === "f") answer("fold"); else if (k === "n" || (k === "enter" && state.done)) newHand(); });
 
 Promise.all([fetch("solutions.json").then(r => r.json()), fetch("equity.json").then(r => r.json())])
-  .then(([sols, eq]) => { SOL = sols; EQ = eq.equity; CLASSES = eq.classes; buildTables(); fillPositions(); fillQuizSpots(); renderQuiz(false); newHand(); renderStats(); })
+  .then(([sols, eq]) => { SOL = sols; EQ = eq.equity; CLASSES = eq.classes; buildTables(); fillPositions(); fillQuizSpots(); renderQuiz(false); newHand(); renderStats(); runEquity(); runSim(); })
   .catch(err => { $("pot").textContent = "Could not load solver data. Serve this folder over HTTP (python -m http.server)."; });
 }
 </script>
