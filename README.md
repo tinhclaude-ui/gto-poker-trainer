@@ -51,6 +51,7 @@ EV(call) = 0.411×20.00 − 10 = -1.78 bb; EV(fold) = -1.00 bb.
 | Command | What it does |
 |---|---|
 | `play [--players 8] [--stack 10] [--position CO] [--hands 20] [--focus open\|call\|leaks]` | Interactive trainer. Answer `s` (shove/call) or `f` (fold). `--focus leaks` drills the seats and spots where your history shows the most EV lost. |
+| `play --position BB --vs SB --hand A9o` | Scenario mode: fix your seat, your hand (`AhKd`, `AKs`, `77`, `QQ+`) and/or the shover; anything left out is random. Every hand deals that scenario and GTO grades it. |
 | `stats` | Accuracy, EV lost per decision, results with 95% CI, biggest leaks, trend. |
 | `chart [--position BTN] [--vs UTG]` | Equilibrium summary, or a 13×13 shoving or calling chart. |
 | `ev --position BB --vs BTN --hand K9o` | The full EV and probability breakdown for one decision. |
@@ -75,8 +76,11 @@ tighten by a third to a half, and late-position shoves get wider.
 ## Web trainer
 
 `web/` is a browser version of the trainer: a felt table, the range grid for each
-spot, a **Monte Carlo lab** (session simulator and equity calculator), a **range quiz** (paint the range you think GTO plays, then get scored by
-EV lost), optional antes, and progress charts stored in your browser.
+spot, a **scenario builder** (pick your seat, hand and spot or randomize them, replay any of your last 30 hands,
+and see your GTO score for that scenario), an **opponents' ranges** panel (what each GTO player calls or shoves with,
+plus hypothetical hands drawn from those ranges), a **stack slider** (3–25 bb), chip or **tournament (ICM)** payouts,
+a **Monte Carlo lab** (session simulator and equity calculator), a **range quiz** (paint the range you think GTO plays,
+then get scored by EV lost), optional antes, and progress charts stored in your browser.
 
 ```bash
 python -m gtotrainer export          # refresh web/solutions/*.json (one per table size and stack) and web/equity.json

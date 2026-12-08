@@ -92,7 +92,8 @@ def cmd_table(a):
 
 def cmd_play(a):
     from .trainer import run
-    run(a.players, a.stack, a.ante, a.hands, a.position, a.seed, explain=a.explain, focus=a.focus, bunching=a.bunching, payouts=a.icm)
+    run(a.players, a.stack, a.ante, a.hands, a.position, a.seed, explain=a.explain, focus=a.focus, bunching=a.bunching, payouts=a.icm,
+        hand=a.hand, vs=a.vs)
 
 
 def cmd_simulate(a):
@@ -247,6 +248,8 @@ def main(argv=None):
     p.add_argument("--explain", choices=["always", "mistakes", "never"], default="always")
     p.add_argument("--focus", choices=["open", "call", "leaks"],
                    help="drill only opening decisions, only calling decisions, or the seats/spots where you lose most EV")
+    p.add_argument("--hand", help="scenario: always deal you this hand or range (AhKd, AKs, 77, QQ+); default random")
+    p.add_argument("--vs", help="scenario: you face a shove from this position (e.g. SB); default random")
     p.set_defaults(fn=cmd_play)
 
     p = sub.add_parser("simulate", help="bot-vs-bot simulation with confidence intervals")

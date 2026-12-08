@@ -71,6 +71,17 @@ button:disabled{opacity:.4;cursor:default}
 .grid{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:2px;margin-top:8px}
 .grid div{aspect-ratio:1;display:flex;align-items:center;justify-content:center;font:600 11px Inter,sans-serif;border-radius:3px;color:var(--ink);background:var(--line)}
 .grid div.me{outline:3px solid var(--red);outline-offset:-1px;z-index:1}
+.builder{margin-top:14px;background:var(--panel)}.builder summary{cursor:pointer;font-size:18px}
+.scrow{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.scrow label{display:flex;flex-direction:column;font-size:13px;gap:2px;color:var(--muted, #5b6b62)}
+.scrow input{font:16px Inter,sans-serif;padding:8px 10px;border-radius:8px;border:1px solid var(--line);min-height:44px;width:200px}
+select.light{background:var(--panel);color:var(--ink);border-color:var(--line)}
+.picker{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:3px;margin-top:10px;max-width:620px}
+.picker button{min-height:34px;padding:0;font:600 13px Inter,sans-serif;background:#fff;border:1px solid var(--line);border-radius:5px}
+.picker button.on{background:var(--ink);color:#fff}.picker button.red-s{color:#c0392b}.picker button.blue-s{color:#2563eb}.picker button.green-s{color:#15803d}
+.picker button.on.red-s,.picker button.on.blue-s,.picker button.on.green-s{color:#fff}
+.replays{width:100%;border-collapse:collapse;font-size:14px}.replays td{padding:4px 6px;border-top:1px solid var(--line)}
+.replays button{min-height:32px;padding:0 12px;font-size:14px}
 .grid.sm{width:170px;gap:1px;margin-top:0}.grid.sm div{border-radius:1px}
 .opp{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap;margin:6px 0 10px}
 .hyps{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
@@ -132,7 +143,6 @@ td.n,th.n{text-align:right;white-space:nowrap}
     <label for="cfg-pay">Payouts<select id="cfg-pay"><option value="">Chips (cash game)</option><option value="i">Tournament 50/30/20 (ICM)</option></select></label>
     <label for="cfg-bunch">Folded cards<select id="cfg-bunch"><option value="">Ignore (standard)</option><option value="b">Account for bunching</option></select></label>
     <label for="cfg-drill">Drill<select id="cfg-drill"><option value="">All spots</option><option value="open">Opens only</option><option value="call">Facing a shove</option><option value="leaks">My leaks</option></select></label>
-    <label for="cfg-pos">Your seat<select id="cfg-pos"><option value="">Random</option></select></label>
   </div>
 </div></header>
 <main>
@@ -143,8 +153,28 @@ td.n,th.n{text-align:right;white-space:nowrap}
       <button class="b-shove" id="b-shove" disabled>Shove</button>
       <button class="b-fold" id="b-fold" disabled>Fold</button>
       <button class="b-next" id="b-next" disabled>Next hand</button>
-      <span class="kbd">Keys: S shove/call, F fold, N next</span>
+      <button class="b-fold" id="b-replay" disabled>Replay hand</button>
+      <span class="kbd">Keys: S shove/call, F fold, N next, R replay</span>
     </div>
+    <details class="panel builder" id="builder" open>
+      <summary><b>Scenario builder</b> <span class="muted" id="sc-summary">Random hands</span></summary>
+      <p class="muted" style="margin:6px 0 10px">Pick a seat, a hand and a spot, or leave any of them on Random. Every "Next hand" deals a new scenario that matches, and GTO judges your decision.</p>
+      <div class="scrow">
+        <label for="sc-seat">Your seat<select id="sc-seat" class="light"><option value="">Random</option></select></label>
+        <label for="sc-hand">Your hand<input id="sc-hand" placeholder="Random, or AhKd, AKs, 77" autocomplete="off" spellcheck="false"></label>
+        <label for="sc-spot">Spot<select id="sc-spot" class="light"><option value="">Random</option><option value="open">Folded to me</option><option value="call">Facing a shove</option></select></label>
+        <label for="sc-vs">Shover<select id="sc-vs" class="light"><option value="">Any</option></select></label>
+      </div>
+      <div class="picker" id="sc-picker" aria-label="Pick two cards"></div>
+      <div class="scrow" style="margin-top:10px">
+        <button class="b-shove" id="sc-play" type="button">Play this scenario</button>
+        <button class="b-fold" id="sc-random" type="button">Randomize all</button>
+        <span class="muted" id="sc-msg" role="status"></span>
+      </div>
+      <p id="sc-score" class="muted" style="margin:10px 0 0"></p>
+      <h3 style="margin:16px 0 6px;font-size:17px">Replay a past hand</h3>
+      <div id="sc-replays" class="muted">Hands you play show up here. Replay one to try the same cards and spot again.</div>
+    </details>
   </section>
   <section class="panel" id="feedback">
     <p class="verdict" id="verdict">Your move</p>
@@ -343,24 +373,149 @@ function pickDrill(s) {
   return [Math.floor(Math.random() * n), null];
 }
 
+/* ---- scenario builder ---- */
+const cardIdx = t => { const r = RANKS.indexOf(t[0].toUpperCase()), su = SUITS.indexOf(t[1].toLowerCase()); return r < 0 || su < 0 ? -1 : r * 4 + su; };
+const cardTxt = c => RANKS[c >> 2] + SUITS[c & 3];
+// "AhKd" -> exact cards; "AKs" / "AKo" / "AK" / "77" -> a hand class. Returns null when empty, {error} when invalid.
+function parseHand(text) {
+  const t = text.replace(/\s+/g, "");
+  if (!t) return null;
+  if (/^([2-9tjqka][shdc]){2}$/i.test(t)) {
+    const a = cardIdx(t.slice(0, 2)), b = cardIdx(t.slice(2, 4));
+    return a === b ? { error: "Pick two different cards." } : { cards: [a, b] };
+  }
+  const m = t.match(/^([2-9tjqka])([2-9tjqka])([so]?)$/i);
+  if (!m) return { error: `"${text}" isn't a hand. Try AhKd, AKs, AKo or 77.` };
+  const hi = Math.max(RANKS.indexOf(m[1].toUpperCase()), RANKS.indexOf(m[2].toUpperCase())), lo = Math.min(RANKS.indexOf(m[1].toUpperCase()), RANKS.indexOf(m[2].toUpperCase()));
+  const kind = m[3].toLowerCase();
+  if (hi === lo && kind) return { error: "Pairs have no suited/offsuit: use 77." };
+  const names = hi === lo ? [RANKS[hi] + RANKS[hi]] : kind ? [RANKS[hi] + RANKS[lo] + kind] : [RANKS[hi] + RANKS[lo] + "s", RANKS[hi] + RANKS[lo] + "o"];
+  return { classes: names.map(x => IDX[x]), label: hi === lo ? names[0] : RANKS[hi] + RANKS[lo] + kind };
+}
+function heroCardsFor(spec) {
+  if (!spec) return null;
+  if (spec.cards) return spec.cards;
+  const pool = COMBOS.filter((_, x) => spec.classes.includes(CLS_OF[x]));
+  return pool[Math.floor(Math.random() * pool.length)].slice();
+}
+function scenario() {
+  const s = sol(), P = s.positions, n = s.players, spec = parseHand($("sc-hand").value);
+  if (spec && spec.error) return { error: spec.error };
+  const seat = $("sc-seat").value, spot = $("sc-spot").value, vs = $("sc-vs").value;
+  if (seat && spot === "open" && P.indexOf(seat) === n - 1) return { error: "The BB can't be folded to: if everyone folds, the BB wins. Pick another seat or spot." };
+  if (seat && spot === "call" && P.indexOf(seat) === 0) return { error: `${seat} acts first, so it can't face a shove.` };
+  if (vs && seat && P.indexOf(vs) >= P.indexOf(seat)) return { error: `${vs} acts after ${seat}, so it can't shove into you. Pick a shover before your seat.` };
+  return { spec, seat, spot: vs ? "call" : spot, vs };
+}
+function describeScenario() {
+  const sc = scenario();
+  if (sc.error) { $("sc-summary").textContent = ""; $("sc-msg").textContent = sc.error; return sc; }
+  $("sc-msg").textContent = "";
+  const parts = [sc.seat || "any seat", sc.spec ? (sc.spec.cards ? sc.spec.cards.map(cardTxt).join("") : sc.spec.label) : "any hand",
+    sc.spot === "open" ? "folded to you" : sc.spot === "call" ? `facing a shove${sc.vs ? " from " + sc.vs : ""}` : "any spot"];
+  $("sc-summary").textContent = sc.spec || sc.seat || sc.spot ? "· " + parts.join(", ") : "Random hands";
+  drawPicker(sc.spec && sc.spec.cards ? sc.spec.cards : []);
+  renderScore();
+  return sc;
+}
+function drawPicker(sel) {
+  let h = "";
+  for (let su = 0; su < 4; su++) for (let r = 12; r >= 0; r--) {
+    const c = r * 4 + su, S = SUITS[su], col = S === "h" ? "red-s" : S === "d" ? "blue-s" : S === "c" ? "green-s" : "";
+    h += `<button type="button" class="${col}${sel.includes(c) ? " on" : ""}" data-c="${c}" aria-pressed="${sel.includes(c)}" aria-label="${RANKS[r]} of ${({s:"spades",h:"hearts",d:"diamonds",c:"clubs"})[S]}">${RANKS[r]}${SUITSYM[S]}</button>`;
+  }
+  $("sc-picker").innerHTML = h;
+}
+$("sc-picker").onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const c = +b.dataset.c, txt = $("sc-hand").value.trim(), spec = parseHand(txt);
+  let cur = spec && spec.cards ? spec.cards.slice() : (/^[2-9tjqka][shdc]$/i.test(txt) ? [cardIdx(txt)] : []);
+  cur = cur.includes(c) ? cur.filter(x => x !== c) : (cur.length >= 2 ? [cur[1], c] : [...cur, c]);
+  $("sc-hand").value = cur.length === 2 ? cur.map(cardTxt).join("") : cur.length === 1 ? cardTxt(cur[0]) : "";
+  if (cur.length === 1) { drawPicker(cur); $("sc-msg").textContent = "Pick one more card."; $("sc-summary").textContent = ""; } else describeScenario();
+};
+function fillScenarioSeats() {
+  const P = sol().positions;
+  for (const [id, first] of [["sc-seat", "Random"], ["sc-vs", "Any"]]) {
+    const sel = $(id), cur = sel.value;
+    sel.innerHTML = `<option value="">${first}</option>` + P.slice(id === "sc-vs" ? 0 : 0, id === "sc-vs" ? P.length - 1 : P.length)
+      .map(p => `<option ${p === cur ? "selected" : ""}>${p}</option>`).join("");
+  }
+}
+
 function newHand() {
-  const s = sol(), n = s.players, fixed = $("cfg-pos").value;
+  const s = sol(), n = s.players;
+  const sc = describeScenario();
+  if (sc.error) { render(); return; }
   let [drillHero, drillSpot] = pickDrill(s);
+  const fixed = sc.seat;
   if (fixed) drillHero = s.positions.indexOf(fixed);
-  if (drillSpot === "call" && drillHero === 0) drillSpot = "open";
-  if (drillSpot === "open" && drillHero === n - 1) drillSpot = "call";
-  for (let tries = 0; tries < 5000; tries++) {
-    const hero = drillHero;
-    const deck = shuffle(), hole = [], cls = [];
-    for (let p = 0; p < n; p++) { const h = [deck[2 * p], deck[2 * p + 1]]; hole.push(h); cls.push(classOf(h[0], h[1])); }
+  if (sc.spot) drillSpot = sc.spot;
+  const vs = sc.vs ? s.positions.indexOf(sc.vs) : -1;
+  if (vs >= 0 && !fixed) drillHero = vs + 1 + Math.floor(Math.random() * (n - 1 - vs));
+  if (drillSpot === "call" && drillHero === 0) drillHero = 1 + Math.floor(Math.random() * (n - 1));
+  if (drillSpot === "open" && drillHero === n - 1) drillHero = Math.floor(Math.random() * (n - 1));
+  let found = null;
+  for (let tries = 0; tries < 50000 && !found; tries++) {
+    const hero = drillHero, mine = heroCardsFor(sc.spec);
+    const deck = mine ? [...mine, ...shuffle().filter(c => !mine.includes(c))] : shuffle();
+    // hero's cards go to the hero's seat; everyone else is dealt from the rest of the deck
+    const order = [hero, ...[...Array(n).keys()].filter(p => p !== hero)], hole = new Array(n), cls = new Array(n);
+    order.forEach((p, k) => { hole[p] = [deck[2 * k], deck[2 * k + 1]]; cls[p] = classOf(deck[2 * k], deck[2 * k + 1]); });
     const st = { hero, hole, cls, rest: deck.slice(2 * n), actions: new Array(n).fill(null), opener: null, caller: null, done: false };
     botActs(s, st, 0, hero);
     if (st.caller !== null || (st.opener === null && hero === n - 1)) continue;
     if ((drillSpot === "open" && st.opener !== null) || (drillSpot === "call" && st.opener === null)) continue;
-    state = st; state.spot = st.opener === null ? "open" : "call"; break;
+    if (vs >= 0 && st.opener !== vs) continue;
+    found = st;
   }
+  if (!found) { $("sc-msg").textContent = "GTO almost never reaches that spot (the shover's range is nearly empty). Try another shover or stack."; render(); return; }
+  state = found; state.spot = found.opener === null ? "open" : "call";
+  state.snap = JSON.stringify({ hero: found.hero, hole: found.hole, cls: found.cls, rest: found.rest, actions: found.actions, opener: found.opener });
   render();
 }
+function replayState(snap) {
+  const o = JSON.parse(snap);
+  state = { ...o, caller: null, done: false, spot: o.opener === null ? "open" : "call", snap };
+  render();
+}
+
+/* replays: the last 30 hands, with the exact cards and the action before you */
+let replays = [];
+try { replays = JSON.parse(localStorage.getItem("gto-trainer-replays-v1") || "[]"); } catch (e) { replays = []; }
+const cfgVals = () => ({ players: $("cfg-players").value, stack: $("cfg-stack").value, ante: $("cfg-ante").value, pay: $("cfg-pay").value, bunch: $("cfg-bunch").value });
+function saveReplay(st, r) {
+  replays.unshift({ t: Date.now(), cfg: cfgVals(), snap: st.snap, pos: sol().positions[st.hero], hand: st.hole[st.hero].slice().sort((a, b) => b - a).map(cardTxt).join(""),
+    spot: st.spot === "open" ? "folded to you" : `vs ${sol().positions[st.opener]} shove`, action: r.action, grade: r.g, loss: r.loss });
+  replays = replays.slice(0, 30);
+  try { localStorage.setItem("gto-trainer-replays-v1", JSON.stringify(replays)); } catch (e) {}
+  renderReplays();
+}
+function renderScore() {
+  const tag = $("sc-summary").textContent;
+  if (!tag || tag === "Random hands") { $("sc-score").textContent = ""; return; }
+  const h = history.filter(e => !e.quiz && e.sc === tag);
+  if (!h.length) { $("sc-score").textContent = "No hands played in this scenario yet."; return; }
+  const ok = h.filter(e => e.ok).length, lost = h.reduce((a, e) => a + e.loss, 0);
+  $("sc-score").innerHTML = `<b>This scenario:</b> ${h.length} hand${h.length > 1 ? "s" : ""}, ${(100 * ok / h.length).toFixed(0)}% GTO-correct, EV lost ${(lost / h.length).toFixed(2)} bb per hand.`;
+}
+function renderReplays() {
+  if (!replays.length) return;
+  $("sc-replays").innerHTML = `<table class="replays"><tbody>${replays.slice(0, 12).map((e, k) => `<tr>
+    <td>${e.cfg.players === "2" ? "HU" : "8-max"} ${e.cfg.stack} bb${e.cfg.pay ? " ICM" : ""}</td><td>${e.pos}</td><td><b>${e.hand}</b></td><td>${e.spot}</td>
+    <td>you ${e.action}: ${e.grade}${e.loss > 0.005 ? ` (−${e.loss.toFixed(2)} bb)` : ""}</td>
+    <td><button class="b-fold" type="button" data-k="${k}">Replay</button></td></tr>`).join("")}</tbody></table>`;
+}
+$("sc-replays").onclick = async e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const r = replays[+b.dataset.k];
+  $("cfg-players").value = r.cfg.players; $("cfg-stack").value = r.cfg.stack; $("stack-val").textContent = r.cfg.stack;
+  $("cfg-ante").value = r.cfg.ante; $("cfg-pay").value = r.cfg.pay; $("cfg-bunch").value = r.cfg.bunch;
+  try { await ensureSol(); } catch (err) { $("sc-msg").textContent = "Could not load that setup."; return; }
+  fillPositions(); fillScenarioSeats(); fillQuizSpots();
+  replayState(r.snap);
+  $("table").scrollIntoView({ behavior: "smooth", block: "start" });
+};
 
 function analyse(s, st) {
   const P = s.positions, i = st.cls[st.hero], n = 169, S = s.stack, post = posted(s), D = post.reduce((a, b) => a + b, 0);
@@ -458,8 +613,8 @@ function answer(choice) {
   const res = net[st.hero], resEv = netEv[st.hero];
   st.done = true; st.result = { g, gcls, loss, a, action, res, resEv };
   history.push({ t: Date.now(), cfg: cfgKey(), pos: P[st.hero], hand: CLASSES[st.cls[st.hero]], spot: st.spot,
-                 vs: st.spot === "call" ? P[st.opener] : null, action, loss, res, resEv, ok: g === "Correct" || g.startsWith("Acceptable") });
-  save(); render(); renderStats();
+                 vs: st.spot === "call" ? P[st.opener] : null, action, loss, res, resEv, sc: $("sc-summary").textContent, ok: g === "Correct" || g.startsWith("Acceptable") });
+  save(); render(); renderStats(); saveReplay(st, st.result); renderScore();
 }
 
 /* ---- rendering ---- */
@@ -495,7 +650,7 @@ function render() {
   const facing = st.spot === "call" ? `${P[st.opener]} is all-in for ${s.stack} bb. Call or fold?` : `Folded to you in ${P[st.hero]}. Shove or fold?`;
   $("prompt").textContent = st.done ? "" : `${CLASSES[st.cls[st.hero]]}: ${facing}`;
   $("b-shove").textContent = st.spot === "call" ? "Call" : "Shove";
-  $("b-shove").disabled = $("b-fold").disabled = st.done; $("b-next").disabled = !st.done;
+  $("b-shove").disabled = $("b-fold").disabled = st.done; $("b-next").disabled = !st.done; $("b-replay").disabled = !st.done || !st.snap;
   if (!st.done) { $("verdict").textContent = "Your move"; $("verdict").className = "verdict"; const post = posted(s), behind = n - 1 - st.hero, D = post.reduce((a, b) => a + b, 0);
     const tips = st.spot === "call"
       ? [`${P[st.opener]} shoved with ${n - 1 - st.opener} player${n - 1 - st.opener > 1 ? "s" : ""} left behind it. The more players behind a shover, the tighter its range.`,
@@ -819,25 +974,27 @@ $("mc-vs").innerHTML = Object.entries(PROFILES).map(([k, v]) => `<option value="
 $("mc-run").onclick = runSim;
 $("eq-run").onclick = runEquity;
 
-function fillPositions() {
-  const P = sol().positions, sel = $("cfg-pos"), cur = sel.value;
-  sel.innerHTML = `<option value="">Random</option>` + P.map(p => `<option ${p === cur ? "selected" : ""}>${p}</option>`).join("");
-}
+function fillPositions() { if (IDX) fillScenarioSeats(); }
 $("b-shove").onclick = () => answer("shove");
 $("b-fold").onclick = () => answer("fold");
 $("b-next").onclick = newHand;
+$("b-replay").onclick = () => { if (state && state.snap) replayState(state.snap); };
+$("sc-play").onclick = () => { $("sc-play").blur(); newHand(); $("table").scrollIntoView({ behavior: "smooth", block: "start" }); };
+$("sc-random").onclick = () => { $("sc-seat").value = $("sc-spot").value = $("sc-vs").value = $("sc-hand").value = ""; describeScenario(); newHand(); };
+["sc-seat", "sc-spot", "sc-vs"].forEach(id => $(id).onchange = describeScenario);
+$("sc-hand").oninput = describeScenario;
+$("sc-hand").onkeydown = e => { if (e.key === "Enter") newHand(); };
 $("b-reset").onclick = () => { history = []; save(); renderStats(); };
 ["cfg-players", "cfg-stack", "cfg-ante", "cfg-bunch", "cfg-pay"].forEach(id => $(id).onchange = async () => {
   try { await ensureSol(); } catch (e) { $("pot").textContent = "Could not load this setup."; return; }
-  fillPositions(); fillQuizSpots(); renderQuiz(false); newHand(); });
+  fillPositions(); fillScenarioSeats(); fillQuizSpots(); renderQuiz(false); newHand(); });
 $("cfg-stack").oninput = () => { $("stack-val").textContent = $("cfg-stack").value; };
-$("cfg-pos").onchange = newHand;
 $("cfg-drill").onchange = newHand;
 document.addEventListener("keydown", e => { if (["SELECT", "INPUT", "TEXTAREA"].includes(e.target.tagName) || !state) return;
-  const k = e.key.toLowerCase(); if (k === "s" || k === "c") answer("shove"); else if (k === "f") answer("fold"); else if (k === "n" || (k === "enter" && state.done)) newHand(); });
+  const k = e.key.toLowerCase(); if (k === "s" || k === "c") answer("shove"); else if (k === "f") answer("fold"); else if (k === "n" || (k === "enter" && state.done)) newHand(); else if (k === "r" && state.done && state.snap) replayState(state.snap); });
 
 Promise.all([ensureSol(), fetch("equity.json").then(r => r.json())])
-  .then(([_, eq]) => { EQ = eq.equity; CLASSES = eq.classes; buildTables(); fillPositions(); fillQuizSpots(); renderQuiz(false); newHand(); renderStats(); runEquity(); runSim(); })
+  .then(([_, eq]) => { EQ = eq.equity; CLASSES = eq.classes; buildTables(); fillPositions(); fillScenarioSeats(); renderReplays(); fillQuizSpots(); renderQuiz(false); newHand(); renderStats(); runEquity(); runSim(); })
   .catch(err => { $("pot").textContent = "Could not load solver data. Serve this folder over HTTP (python -m http.server)."; });
 }
 </script>

@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 
 from .analysis import Decision, call_decision, open_decision
-from .cards import CLASS_NAMES, combo_str
+from .cards import CLASS_NAMES, COMBO_CLASS, COMBO_INDEX, combo_str
 from .solver import TableConfig, solve
 from .strategies import GTOStrategy
 from .table import HandRecord, act, deal, settle
@@ -26,24 +26,48 @@ def log_decision(rec: dict, path: Path = HISTORY):
         f.write(json.dumps(rec) + "\n")
 
 
-def find_spot(cfg: TableConfig, hero: int, rng, max_tries: int = 5000, spot: str | None = None):
+def find_spot(cfg: TableConfig, hero: int, rng, max_tries: int = 5000, spot: str | None = None,
+              hand: list | None = None, vs: int | None = None):
     """Deal until the hero (fixed position) faces a real decision under GTO bot play.
 
     spot: None for any decision, "open" (folded to hero) or "call" (facing a shove).
+    hand: optional list of combos (from montecarlo.parse_range) the hero is dealt one of.
+    vs: optional position that must be the shover (implies spot "call").
+    Other players' cards are dealt at random and they act by the GTO strategy, so a
+    shove from `vs` is drawn from its equilibrium range (rejection sampling).
     """
+    if vs is not None:
+        spot = "call"
+        max_tries = max(max_tries, 50_000)
     if spot == "call" and hero == 0:
         spot = "open"  # UTG can never face a shove
     if spot == "open" and hero == cfg.players - 1:
         spot = "call"  # the BB never opens
     bots = [GTOStrategy()] * cfg.players
     for _ in range(max_tries):
-        hole, classes, rest = deal(cfg.players, rng)
+        if hand:
+            mine = hand[int(rng.integers(len(hand)))]
+            deck = rng.permutation([c for c in range(52) if c not in mine])
+            others = iter(range(0, 2 * (cfg.players - 1), 2))
+            hole = []
+            for p in range(cfg.players):
+                if p == hero:
+                    hole.append(tuple(sorted(mine)))
+                else:
+                    k = next(others)
+                    hole.append(tuple(sorted((int(deck[k]), int(deck[k + 1])))))
+            classes = [int(COMBO_CLASS[COMBO_INDEX[h]]) for h in hole]
+            rest = deck[2 * (cfg.players - 1):]
+        else:
+            hole, classes, rest = deal(cfg.players, rng)
         rec = act(cfg, bots, hole, classes, rng, stop_at=hero)
         if rec.caller is not None:
             continue  # someone already called: hero just folds
         if rec.opener is None and hero == cfg.players - 1:
             continue  # walk in the BB
         if spot == "open" and rec.opener is not None or spot == "call" and rec.opener is None:
+            continue
+        if vs is not None and rec.opener != vs:
             continue
         return hole, classes, rest, rec
     raise RuntimeError("could not find a decision spot")
@@ -82,7 +106,10 @@ def make_decision(cfg, rec: HandRecord, hero: int) -> Decision:
 
 
 def run(players=8, stack=10.0, ante=0.0, hands=20, position=None, seed=None,
-        input_fn=input, out=print, history: Path = HISTORY, explain="always", focus=None, bunching=False, payouts=()):
+        input_fn=input, out=print, history: Path = HISTORY, explain="always", focus=None, bunching=False, payouts=(),
+        hand: str | None = None, vs: str | None = None):
+    """Interactive trainer. hand ("AhKd", "AKs", "77", "QQ+"...) and vs (a shover's position)
+    fix the scenario; anything left as None is random. The same scenario is dealt every hand."""
     cfg = TableConfig(players=players, stack=stack, ante=ante, bunching=bunching, payouts=tuple(payouts))
     rng = np.random.default_rng(seed)
     out(f"\n=== tinh's GTO/Push Fold Trainer: {players}-handed, {stack:g} bb stacks"
@@ -93,6 +120,14 @@ def run(players=8, stack=10.0, ante=0.0, hands=20, position=None, seed=None,
     out(f"Done. Exploitability {sol.exploitability*1000:.2f} mbb/hand (0 = perfect Nash).")
     out("Answer s = shove/call, f = fold, q = quit.\n")
     session = []
+    combos, vs_pos = None, None
+    if hand:
+        from .montecarlo import parse_range
+        combos = parse_range(hand)
+    if vs:
+        vs_pos = cfg.positions.index(vs)
+        if position is not None and cfg.positions.index(position) <= vs_pos:
+            raise ValueError(f"{vs} acts after {position}, so it can't shove into you")
     past = load_history(history) if focus == "leaks" else []
     if focus == "leaks" and not past:
         out("No history yet, so dealing random spots. Leak drilling starts once you have some mistakes on record.")
@@ -100,7 +135,13 @@ def run(players=8, stack=10.0, ante=0.0, hands=20, position=None, seed=None,
         hero, spot = choose_drill(cfg, rng, focus, past)
         if position is not None:
             hero = cfg.positions.index(position)
-        hole, classes, rest, rec = find_spot(cfg, int(hero), rng, spot=spot)
+        elif vs_pos is not None and hero <= vs_pos:
+            hero = int(rng.integers(vs_pos + 1, cfg.players))
+        try:
+            hole, classes, rest, rec = find_spot(cfg, int(hero), rng, spot=spot, hand=combos, vs=vs_pos)
+        except RuntimeError:
+            out("GTO (almost) never reaches that scenario. Try another shover, seat or stack.")
+            break
         dec = make_decision(cfg, rec, int(hero))
         names = cfg.positions
         hand_txt = combo_str(*hole[hero])

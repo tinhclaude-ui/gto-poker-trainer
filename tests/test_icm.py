@@ -48,3 +48,18 @@ def test_icm_best_response_property(icm4):
         best = np.maximum(sg.ev_shove, sg.ev_fold)
         assert np.all(best[sg.shove > 0.01] - sg.ev_shove[sg.shove > 0.01] < 0.02)
         assert np.all(best[sg.shove < 0.99] - sg.ev_fold < 0.02)
+
+
+def test_scenario_find_spot():
+    from gtotrainer.montecarlo import parse_range
+    from gtotrainer.solver import TableConfig
+    from gtotrainer.trainer import find_spot
+    cfg = TableConfig(8, 10.0)
+    rng = np.random.default_rng(0)
+    combos = parse_range("A9o")
+    for _ in range(5):
+        hole, classes, rest, rec = find_spot(cfg, 7, rng, hand=combos, vs=6)
+        assert tuple(sorted(hole[7])) in {tuple(sorted(c)) for c in combos}
+        assert rec.opener == 6
+        assert len({c for h in hole for c in h}) == 16      # no card dealt twice
+        assert not set(int(x) for x in rest) & {c for h in hole for c in h}
