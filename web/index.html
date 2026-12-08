@@ -78,6 +78,7 @@ button:disabled{opacity:.4;cursor:default}
 .seatstacks input{width:86px;font:16px Inter,sans-serif;padding:8px;border-radius:8px;border:1px solid var(--line);min-height:44px}
 .bar{height:6px;background:var(--line);border-radius:3px;margin-top:10px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--red);transition:width .2s}
 .seat .sstk{display:block;font:600 11px Inter,sans-serif;color:#f2c94c}
+.cf{margin:10px 0;padding:10px 12px;border:1px dashed var(--line);border-radius:8px;line-height:1.7}.cf .face{display:inline-block;margin:0 1px}
 .hist{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}.hist th,.hist td{padding:6px 8px;border-top:1px solid var(--line);text-align:left;white-space:nowrap}
 .hist td.n,.hist th.n{text-align:right}.hist button{min-height:32px;padding:0 10px;font-size:13px;margin-left:4px}
 .hist tr.bad td:nth-child(7){color:var(--red);font-weight:600}
@@ -630,11 +631,35 @@ function grade(a, action) {
   return [loss < 0.25 ? "Small mistake" : loss < 1 ? "Mistake" : "Blunder", loss < 0.25 ? "v-ok" : "v-bad", loss];
 }
 
+// Play the hand out as if the hero had shoved (or called) instead of folding: same cards, same board,
+// and the players behind respond with their GTO frequencies to the cards they actually hold.
+function counterfactual(s, st) {
+  const P = s.positions, n = s.players, alt = st.spot === "open" ? "shove" : "call";
+  const cf = { ...st, actions: st.actions.slice(), opener: st.opener, caller: null };
+  cf.actions[cf.hero] = alt;
+  if (alt === "shove") cf.opener = cf.hero; else cf.caller = cf.hero;
+  botActs(s, cf, cf.hero + 1, n);
+  const post = posted(s), D = post.reduce((x, y) => x + y, 0);
+  let sh = 0, e = 0, board = null;
+  if (cf.caller !== null) {
+    board = cf.rest.slice(0, 5);
+    const so = evaluate([...cf.hole[cf.opener], ...board]), sc = evaluate([...cf.hole[cf.caller], ...board]);
+    sh = so > sc ? 1 : so < sc ? 0 : 0.5; e = EQ[cf.cls[cf.opener]][cf.cls[cf.caller]];
+  }
+  const [net, adj] = scoreHand(s, post, D, cf.opener, cf.caller, sh, e);
+  const opp = cf.caller === null ? null : (cf.hero === cf.opener ? cf.caller : cf.opener);
+  const heroEq = opp === null ? null : (cf.hero === cf.opener ? e : 1 - e);
+  return { alt, res: net[cf.hero], resEv: adj[cf.hero], opp, oppName: opp === null ? null : P[opp], oppCards: opp === null ? null : cf.hole[opp],
+           board, heroEq, oppCall: opp !== null && alt === "shove" ? s.subgames[P[cf.hero]].callers[P[opp]].call[cf.cls[opp]] : null };
+}
+
 function answer(choice) {
   if (!state || state.done) return;
   const s = sol(), st = state, P = s.positions, a = analyse(s, st);
   const action = choice === "fold" ? "fold" : (st.spot === "open" ? "shove" : "call");
   const [g, gcls, loss] = grade(a, action);
+  // What would have happened with the other choice, on the same cards (so folds aren't hidden from view).
+  const cf = action === "fold" ? counterfactual(s, st) : null;
   st.actions[st.hero] = action;
   if (action === "shove") st.opener = st.hero; else if (action === "call") st.caller = st.hero;
   botActs(s, st, st.hero + 1, s.players);
@@ -648,10 +673,10 @@ function answer(choice) {
   }
   const [net, netEv] = scoreHand(s, post, D, st.opener, st.caller, share, e);
   const res = net[st.hero], resEv = netEv[st.hero];
-  st.done = true; st.result = { g, gcls, loss, a, action, res, resEv };
+  st.done = true; st.result = { g, gcls, loss, a, action, res, resEv, cf };
   history.push({ t: Date.now(), cfg: cfgKey(), pos: P[st.hero], hand: CLASSES[st.cls[st.hero]], spot: st.spot,
                  vs: st.spot === "call" ? P[st.opener] : null, action, loss, res, resEv, sc: $("sc-summary").textContent, ok: g === "Correct" || g.startsWith("Acceptable"),
-                 sess: sessionId, g, cards: st.hole[st.hero].slice().sort((a, b) => b - a).map(cardTxt).join(""), cv: cfgVals(), snap: st.snap });
+                 sess: sessionId, g, cf: cf ? { res: cf.res, resEv: cf.resEv } : undefined, cards: st.hole[st.hero].slice().sort((a, b) => b - a).map(cardTxt).join(""), cv: cfgVals(), snap: st.snap });
   save(); render(); renderStats(); saveReplay(st, st.result); renderScore(); showTab("fb");
 }
 
@@ -671,7 +696,7 @@ function render() {
     const el = document.createElement("div"); el.className = "seat" + (p === st.hero ? " hero" : "");
     el.style.left = x + "%"; el.style.top = (p === st.hero ? 96 : y) + "%";
     const act = st.actions[p], label = act === "shove" ? "All-in" : act === "call" ? "Call" : act === "fold" ? "Fold" : (p === st.hero && !st.done ? "To act" : "");
-    const showdown = st.done && st.board && (p === st.opener || p === st.caller);
+    const showdown = st.done && ((st.board && (p === st.opener || p === st.caller)) || (st.result && st.result.cf && st.result.cf.opp === p));
     const cards = p === st.hero ? "" : `<div class="mini">${showdown ? st.hole[p].map(miniFace).join("") : (act === "fold" ? "" : "<span></span><span></span>")}</div>`;
     el.innerHTML = `<span class="pos">${P[p]}</span>${s.stacks ? `<span class="sstk">${s.stacks[p]} bb</span>` : ""}<span class="act ${act || ""}">${label}</span>${cards}`;
     tw.appendChild(el);
@@ -710,6 +735,7 @@ function render() {
       <div><small>Best: ${best}</small><b>${f2(r.a.ev[best])} bb</b></div>
       <div><small>EV you gave up</small><b>${r.loss.toFixed(2)} bb</b></div></div>
     <div class="muted">GTO frequency: ${Object.entries(r.a.gto).map(([k, v]) => `${k} ${(100 * v).toFixed(0)}%`).join(", ")}. Hand result: you ${out}${st.board ? ` (all-in-adjusted ${f2(r.resEv)} bb)` : ""}.</div>
+    ${r.cf ? cfHTML(r.cf, f2) : ""}
     <ul class="math">${r.a.lines.map(l => `<li>${l}</li>`).join("")}</ul>`;
   const me = st.cls[st.hero];
   renderOpp();
@@ -801,6 +827,19 @@ function fillScope() {
     + ids.map(id => `<option value="${id}">${id ? "Session from " + fmt(id) : "Earlier decisions"} (${count(id)})</option>`).join("");
   if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
 }
+function cfHTML(cf, f2) {
+  const verb = cf.alt === "shove" ? "shoved" : "called";
+  let txt;
+  if (cf.opp === null) txt = `everyone would have folded and you would have won ${f2(cf.res)} bb.`;
+  else {
+    const who = cf.alt === "shove" ? `${cf.oppName} would have called` + (cf.oppCall < 0.995 ? ` (GTO calls that hand ${(100 * cf.oppCall).toFixed(0)}% of the time)` : "") : `${cf.oppName} had`;
+    const out = cf.res > 0.005 ? `you would have <b>won ${cf.res.toFixed(2)} bb</b>` : cf.res < -0.005 ? `you would have <b>lost ${(-cf.res).toFixed(2)} bb</b>` : "it would have been a split pot";
+    txt = `${who} ${cf.oppCards.slice().sort((a, b) => b - a).map(miniFace).join("")}. Board ${cf.board.map(miniFace).join("")}: ${out}. `
+      + `Your equity was ${(100 * cf.heroEq).toFixed(0)}%, so on average that all-in was worth ${f2(cf.resEv)} bb.`;
+  }
+  return `<div class="cf"><b>If you had ${verb}:</b> ${txt} <span class="muted">One outcome is luck; judge the decision by EV.</span></div>`;
+}
+
 function renderStats() {
   fillScope();
   const all = scoped(), h = all.filter(e => !e.quiz), n = h.length, qz = all.filter(e => e.quiz);
@@ -816,6 +855,7 @@ function renderStats() {
     [n ? mean(recent).toFixed(3) : "–", "EV lost, last 50 decisions"],
     [n ? `${(100 * mean(rev)).toFixed(0)} ± ${(100 * ci(rev)).toFixed(0)}` : "–", "All-in-adjusted bb/100 decisions (95% CI)"],
     [n ? res.reduce((x, y) => x + y, 0).toFixed(1) : "–", "Realised total (bb)"],
+    [(() => { const f = h.filter(e => e.cf); return f.length ? `${f.filter(e => e.cf.res > 0.005).length} / ${f.length}` : "–"; })(), "Folds that would have won the hand"],
     [qz.length ? mean(qz.slice(-10).map(e => e.loss)).toFixed(3) : "–", `Range quiz EV lost, last ${Math.min(qz.length, 10) || 10} quizzes (bb)`],
   ];
   $("figs").innerHTML = figs.map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join("");
@@ -841,7 +881,7 @@ function renderHistory() {
   const setup = e => e.cv && e.cv.stacks ? `${e.cv.players === "2" ? "HU" : "8-max"} custom stacks` : e.cv ? `${e.cv.players === "2" ? "HU" : "8-max"} ${e.cv.stack} bb${e.cv.ante !== "0" ? " +ante" : ""}${e.cv.bunch ? " (bunching)" : ""}` : e.cfg;
   $("hist").querySelector("tbody").innerHTML = rows.length ? rows.slice(0, hxShown).map(e => `<tr class="${e.ok ? "" : "bad"}">
     <td>${fmt(e.t)}</td><td>${setup(e)}</td><td>${e.pos}</td><td><b>${e.cards || e.hand}</b></td><td>${e.spot === "open" ? "folded to you" : "vs " + e.vs + " shove"}</td>
-    <td>${e.action}</td><td>${e.g || (e.ok ? "Correct" : "Mistake")}</td><td class="n">${e.loss > 0.005 ? "−" + e.loss.toFixed(2) : "0.00"}</td>
+    <td>${e.action}${e.cf ? `<br><small class="muted">if played: ${e.cf.res >= 0 ? "+" : "−"}${Math.abs(e.cf.res).toFixed(1)} bb</small>` : ""}</td><td>${e.g || (e.ok ? "Correct" : "Mistake")}</td><td class="n">${e.loss > 0.005 ? "−" + e.loss.toFixed(2) : "0.00"}</td>
     <td>${e.snap ? `<button class="b-fold" type="button" data-t="${e.t}" data-do="review">Review</button><button class="b-fold" type="button" data-t="${e.t}" data-do="replay">Replay</button>` : '<span class="muted">no cards saved</span>'}</td></tr>`).join("")
     : `<tr><td colspan="9" class="muted">No decisions match.</td></tr>`;
   $("hx-more").hidden = rows.length <= hxShown;

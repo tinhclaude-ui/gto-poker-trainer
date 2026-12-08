@@ -79,7 +79,8 @@ flag that scores results in prize money with the Independent Chip Model (see [IC
 
 `web/` is a browser version of the trainer: a felt table, the range grid for each
 spot, a **scenario builder** (pick your seat, hand and spot or randomize them, replay any of your last 30 hands,
-and see your GTO score for that scenario), a **decision history** archive (every past decision with filters, Review and Replay,
+and see your GTO score for that scenario), a **"what if" view** (when you fold, the hand is played out anyway with the real cards, so you see the hands you would
+have won as well as lost), a **decision history** archive (every past decision with filters, Review and Replay,
 sessions that are archived instead of deleted, and download/load of your history file), an **opponents' ranges** panel (what each GTO player calls or shoves with,
 plus hypothetical hands drawn from those ranges), a **stack slider** (3–25 bb), cash-game chip EV,
 a **Monte Carlo lab** (session simulator and equity calculator), a **range quiz** (paint the range you think GTO plays,
