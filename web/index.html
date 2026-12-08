@@ -78,6 +78,13 @@ button:disabled{opacity:.4;cursor:default}
 .seatstacks input{width:86px;font:16px Inter,sans-serif;padding:8px;border-radius:8px;border:1px solid var(--line);min-height:44px}
 .bar{height:6px;background:var(--line);border-radius:3px;margin-top:10px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--red);transition:width .2s}
 .seat .sstk{display:block;font:600 11px Inter,sans-serif;color:#f2c94c}
+.hist{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}.hist th,.hist td{padding:6px 8px;border-top:1px solid var(--line);text-align:left;white-space:nowrap}
+.hist td.n,.hist th.n{text-align:right}.hist button{min-height:32px;padding:0 10px;font-size:13px;margin-left:4px}
+.hist tr.bad td:nth-child(7){color:var(--red);font-weight:600}
+.filebtn{display:inline-flex;align-items:center;min-height:48px;padding:0 22px;border-radius:10px;cursor:pointer;font:600 16px Inter,sans-serif}
+.scrow label.filebtn{flex-direction:row;font-size:16px;color:var(--ink);gap:0}
+.scope{display:flex;align-items:center;gap:8px;font-size:14px}
+#leaks tbody tr{cursor:pointer}#leaks tbody tr:hover{background:var(--line)}
 .tabs{display:flex;gap:4px;border-bottom:2px solid var(--line);margin:-4px 0 14px}
 .tabs button{background:none;border:0;border-bottom:3px solid transparent;margin-bottom:-2px;border-radius:0;padding:0 14px;min-height:44px;color:var(--ink);opacity:.65}
 .tabs button[aria-selected="true"]{border-bottom-color:var(--red);opacity:1}
@@ -261,14 +268,30 @@ td.n,th.n{text-align:right;white-space:nowrap}
   </div>
 </section>
 <section class="stats">
-  <h2 id="stats-title">Your progress</h2>
+  <div class="scrow" style="justify-content:space-between"><h2 id="stats-title" style="margin:0">Your progress</h2>
+    <label for="st-scope" class="scope">Show<select id="st-scope" class="light"></select></label></div>
   <div class="figs" id="figs"></div>
   <div class="two">
     <div><div class="fig" id="chart"><svg id="chart-svg"></svg></div><p class="muted" id="chart-note">Cumulative result. Realised includes luck; all-in-adjusted replaces each all-in with its equity share, which shows your real edge with far less noise.</p></div>
     <div><h2>Biggest leaks</h2><div class="scroll"><table id="leaks"><thead><tr><th>Spot</th><th>Hand</th><th>You</th><th class="n">Times</th><th class="n">EV lost</th></tr></thead><tbody></tbody></table></div>
-    <p><button class="b-fold" id="b-reset">Reset history</button></p></div>
+    <p class="muted" style="margin:6px 0">Click a leak to see those decisions in your history.</p>
+    <p class="scrow"><button class="b-fold" id="b-newsess" type="button">Start a new session</button>
+      <span class="muted">Your current session is archived below, nothing is deleted.</span></p></div>
   </div>
-  <p class="muted">Model: everyone has the same stack, players either fold or go all-in, at most one caller, cash-game chip EV. "Account for bunching" adjusts for the cards that folded players took, using a Monte Carlo estimate. Equities are Monte Carlo estimates (±0.16 percentage points). Your history is kept only in this browser.</p>
+  <h2 style="margin-top:22px">Decision history</h2>
+  <p class="muted">Every decision you have made, newest first. Review one to see the GTO explanation again, or replay the same cards.</p>
+  <div class="scrow">
+    <label for="hx-seat">Seat<select id="hx-seat" class="light"><option value="">All</option></select></label>
+    <label for="hx-spot">Spot<select id="hx-spot" class="light"><option value="">All</option><option value="open">Folded to me</option><option value="call">Facing a shove</option></select></label>
+    <label for="hx-grade">Grade<select id="hx-grade" class="light"><option value="">All</option><option value="bad">Mistakes only</option><option value="good">Correct only</option></select></label>
+    <label for="hx-hand">Hand<input id="hx-hand" placeholder="e.g. A9o or AK" autocomplete="off" spellcheck="false"></label>
+  </div>
+  <div class="scroll"><table class="hist" id="hist"><thead><tr><th>When</th><th>Setup</th><th>Seat</th><th>Cards</th><th>Spot</th><th>You</th><th>Grade</th><th class="n">EV lost</th><th></th></tr></thead><tbody></tbody></table></div>
+  <p class="scrow"><button class="b-fold" id="hx-more" type="button">Show more</button><span class="muted" id="hx-count"></span></p>
+  <p class="scrow" style="margin-top:14px"><button class="b-fold" id="hx-export" type="button">Download history</button>
+    <label class="b-fold filebtn" for="hx-import">Load history file<input id="hx-import" type="file" accept="application/json,.json" hidden></label>
+    <button class="b-fold" id="hx-delete" type="button">Delete all history</button><span class="muted" id="hx-msg" role="status"></span></p>
+  <p class="muted">Model: everyone has the same stack, players either fold or go all-in, at most one caller, cash-game chip EV. "Account for bunching" adjusts for the cards that folded players took, using a Monte Carlo estimate. Equities are Monte Carlo estimates (±0.16 percentage points). Your history is kept only in this browser: download it to back it up or move it to another device.</p>
 </section>
 <section class="stats about" id="about">
   <h2>About this project</h2>
@@ -328,6 +351,10 @@ function evaluate(cards) {
 let state = null, history = [];
 try { history = JSON.parse(localStorage.getItem("gto-trainer-history-v1") || "[]"); } catch (e) { history = []; }
 const save = () => { try { localStorage.setItem("gto-trainer-history-v1", JSON.stringify(history)); } catch (e) {} };
+// Sessions: every decision carries the id (start time) of the session it was played in. "Start a new session"
+// begins a new id; older sessions stay in the archive until the history is deleted.
+let sessionId = +(localStorage.getItem("gto-trainer-session-v1") || 0);
+if (!sessionId) { sessionId = Date.now(); try { localStorage.setItem("gto-trainer-session-v1", sessionId); } catch (e) {} }
 const cfgKey = () => $("cfg-smode").value === "custom" && SOL.custom && SOL.custom.players === +$("cfg-players").value ? "custom" : `${$("cfg-players").value}max_${$("cfg-stack").value}` + ($("cfg-ante").value !== "0" ? `_a${$("cfg-ante").value}` : "")
   + ($("cfg-players").value === "2" ? "" : $("cfg-bunch").value ? "_b" : "");
 const sol = () => SOL[cfgKey()];
@@ -493,7 +520,7 @@ function newHand() {
   }
   if (!found) { $("sc-msg").textContent = "GTO almost never reaches that spot (the shover's range is nearly empty). Try another shover or stack."; render(); return; }
   state = found; state.spot = found.opener === null ? "open" : "call";
-  state.snap = JSON.stringify({ hero: found.hero, hole: found.hole, cls: found.cls, rest: found.rest, actions: found.actions, opener: found.opener });
+  state.snap = JSON.stringify({ hero: found.hero, hole: found.hole, cls: found.cls, rest: found.rest.slice(0, 5), actions: found.actions, opener: found.opener });
   render();
 }
 function replayState(snap) {
@@ -505,7 +532,8 @@ function replayState(snap) {
 /* replays: the last 30 hands, with the exact cards and the action before you */
 let replays = [];
 try { replays = JSON.parse(localStorage.getItem("gto-trainer-replays-v1") || "[]"); } catch (e) { replays = []; }
-const cfgVals = () => ({ players: $("cfg-players").value, stack: $("cfg-stack").value, ante: $("cfg-ante").value, bunch: $("cfg-bunch").value });
+const cfgVals = () => ({ players: $("cfg-players").value, stack: $("cfg-stack").value, ante: $("cfg-ante").value, bunch: $("cfg-bunch").value,
+  ...(cfgKey() === "custom" ? { stacks: SOL.custom.stacks } : {}) });
 function saveReplay(st, r) {
   replays.unshift({ t: Date.now(), cfg: cfgVals(), snap: st.snap, pos: sol().positions[st.hero], hand: st.hole[st.hero].slice().sort((a, b) => b - a).map(cardTxt).join(""),
     spot: st.spot === "open" ? "folded to you" : `vs ${sol().positions[st.opener]} shove`, action: r.action, grade: r.g, loss: r.loss });
@@ -622,7 +650,8 @@ function answer(choice) {
   const res = net[st.hero], resEv = netEv[st.hero];
   st.done = true; st.result = { g, gcls, loss, a, action, res, resEv };
   history.push({ t: Date.now(), cfg: cfgKey(), pos: P[st.hero], hand: CLASSES[st.cls[st.hero]], spot: st.spot,
-                 vs: st.spot === "call" ? P[st.opener] : null, action, loss, res, resEv, sc: $("sc-summary").textContent, ok: g === "Correct" || g.startsWith("Acceptable") });
+                 vs: st.spot === "call" ? P[st.opener] : null, action, loss, res, resEv, sc: $("sc-summary").textContent, ok: g === "Correct" || g.startsWith("Acceptable"),
+                 sess: sessionId, g, cards: st.hole[st.hero].slice().sort((a, b) => b - a).map(cardTxt).join(""), cv: cfgVals(), snap: st.snap });
   save(); render(); renderStats(); saveReplay(st, st.result); renderScore(); showTab("fb");
 }
 
@@ -757,8 +786,24 @@ function oppPanel(s, st) {
     <button class="b-fold" id="b-resample" type="button">Deal other hypothetical hands</button>`;
 }
 
+// Decisions in the selected scope: this session, all time, or one archived session.
+function scoped() {
+  const v = $("st-scope").value;
+  if (v === "all") return history;
+  const id = v === "" ? sessionId : +v;
+  return history.filter(e => (e.sess || 0) === id);
+}
+function fillScope() {
+  const sel = $("st-scope"), cur = sel.value, ids = [...new Set(history.map(e => e.sess || 0))].filter(x => x !== sessionId).sort((a, b) => b - a);
+  const fmt = t => t ? new Date(t).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "before sessions";
+  const count = id => history.filter(e => !e.quiz && (e.sess || 0) === id).length;
+  sel.innerHTML = `<option value="">This session (${count(sessionId)})</option><option value="all">All time (${history.filter(e => !e.quiz).length})</option>`
+    + ids.map(id => `<option value="${id}">${id ? "Session from " + fmt(id) : "Earlier decisions"} (${count(id)})</option>`).join("");
+  if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
+}
 function renderStats() {
-  const h = history.filter(e => !e.quiz), n = h.length, qz = history.filter(e => e.quiz);
+  fillScope();
+  const all = scoped(), h = all.filter(e => !e.quiz), n = h.length, qz = all.filter(e => e.quiz);
   $("stats-title").textContent = n ? `Your progress: ${n} decisions` : "Your progress";
   const mean = a => a.reduce((x, y) => x + y, 0) / (a.length || 1);
   const sd = a => { const m = mean(a); return Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / Math.max(a.length - 1, 1)); };
@@ -777,12 +822,101 @@ function renderStats() {
   const groups = {};
   for (const e of h) { const k = `${e.pos} ${e.spot === "open" ? "open" : "vs " + e.vs}|${e.hand}|${e.action}`; (groups[k] ||= []).push(e.loss); }
   const rows = Object.entries(groups).map(([k, v]) => [k.split("|"), v.length, v.reduce((x, y) => x + y, 0)]).filter(r => r[2] > 0.01).sort((a, b) => b[2] - a[2]).slice(0, 6);
-  $("leaks").querySelector("tbody").innerHTML = rows.length ? rows.map(([[spot, hand, act], c, l]) => `<tr><td>${spot}</td><td>${hand}</td><td>${act}</td><td class="n">${c}</td><td class="n">−${l.toFixed(2)}</td></tr>`).join("") : `<tr><td colspan="5" class="muted">No leaks yet. Play a few hands.</td></tr>`;
+  $("leaks").querySelector("tbody").innerHTML = rows.length ? rows.map(([[spot, hand, act], c, l]) => `<tr data-pos="${spot.split(" ")[0]}" data-hand="${hand}" title="Show these decisions in your history"><td>${spot}</td><td>${hand}</td><td>${act}</td><td class="n">${c}</td><td class="n">−${l.toFixed(2)}</td></tr>`).join("") : `<tr><td colspan="5" class="muted">No leaks yet. Play a few hands.</td></tr>`;
   drawChart();
+  renderHistory();
 }
 
+/* ---- decision history (archive) ---- */
+let hxShown = 50;
+function hxRows() {
+  const seat = $("hx-seat").value, spot = $("hx-spot").value, grade = $("hx-grade").value, hand = $("hx-hand").value.trim().toUpperCase();
+  return scoped().filter(e => !e.quiz && (!seat || e.pos === seat) && (!spot || e.spot === spot)
+    && (!grade || (grade === "bad" ? !e.ok : e.ok)) && (!hand || e.hand.toUpperCase().startsWith(hand) || (e.cards || "").toUpperCase().includes(hand))).reverse();
+}
+function renderHistory() {
+  const seats = [...new Set(history.filter(e => !e.quiz).map(e => e.pos))], cur = $("hx-seat").value;
+  $("hx-seat").innerHTML = `<option value="">All</option>` + seats.map(p => `<option ${p === cur ? "selected" : ""}>${p}</option>`).join("");
+  const rows = hxRows(), fmt = t => new Date(t).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const setup = e => e.cv && e.cv.stacks ? `${e.cv.players === "2" ? "HU" : "8-max"} custom stacks` : e.cv ? `${e.cv.players === "2" ? "HU" : "8-max"} ${e.cv.stack} bb${e.cv.ante !== "0" ? " +ante" : ""}${e.cv.bunch ? " (bunching)" : ""}` : e.cfg;
+  $("hist").querySelector("tbody").innerHTML = rows.length ? rows.slice(0, hxShown).map(e => `<tr class="${e.ok ? "" : "bad"}">
+    <td>${fmt(e.t)}</td><td>${setup(e)}</td><td>${e.pos}</td><td><b>${e.cards || e.hand}</b></td><td>${e.spot === "open" ? "folded to you" : "vs " + e.vs + " shove"}</td>
+    <td>${e.action}</td><td>${e.g || (e.ok ? "Correct" : "Mistake")}</td><td class="n">${e.loss > 0.005 ? "−" + e.loss.toFixed(2) : "0.00"}</td>
+    <td>${e.snap ? `<button class="b-fold" type="button" data-t="${e.t}" data-do="review">Review</button><button class="b-fold" type="button" data-t="${e.t}" data-do="replay">Replay</button>` : '<span class="muted">no cards saved</span>'}</td></tr>`).join("")
+    : `<tr><td colspan="9" class="muted">No decisions match.</td></tr>`;
+  $("hx-more").hidden = rows.length <= hxShown;
+  $("hx-count").textContent = rows.length ? `Showing ${Math.min(hxShown, rows.length)} of ${rows.length}` : "";
+}
+async function loadEntry(e) {
+  if (e.cv.stacks) {  // custom stacks: the solution must be solved again unless it is the current one
+    $("cfg-players").value = e.cv.players; $("cfg-ante").value = e.cv.ante; $("cfg-smode").value = "custom"; customMode();
+    document.querySelectorAll("#seatstacks input").forEach((x, k) => { x.value = e.cv.stacks[k]; });
+    if (!SOL.custom || SOL.custom.ante !== +e.cv.ante || SOL.custom.stacks.join() !== e.cv.stacks.join())
+      throw new Error("Those were custom stacks. They are filled in above: press \"Solve these stacks\", then Review again.");
+    fillPositions(); fillQuizSpots(); return;
+  }
+  if ($("cfg-smode").value === "custom") { $("cfg-smode").value = ""; customMode(); }
+  $("cfg-players").value = e.cv.players; $("cfg-stack").value = e.cv.stack; $("stack-val").textContent = e.cv.stack;
+  $("cfg-ante").value = e.cv.ante; $("cfg-bunch").value = e.cv.bunch || "";
+  await ensureSol(); fillPositions(); fillQuizSpots();
+}
+$("hist").onclick = async ev => {
+  const b = ev.target.closest("button"); if (!b) return;
+  const e = history.find(x => x.t === +b.dataset.t); if (!e || !e.snap) return;
+  try { await loadEntry(e); } catch (err) { $("hx-msg").textContent = err.message.startsWith("Those") ? err.message : "Could not load that setup."; if (err.message.startsWith("Those")) $("custom").scrollIntoView({ behavior: "smooth" }); return; }
+  if (b.dataset.do === "replay") replayState(e.snap);
+  else {  // review: show the decision exactly as it was graded, without playing it again
+    const o = JSON.parse(e.snap), s = sol();
+    const st = { ...o, caller: null, spot: o.opener === null ? "open" : "call", snap: e.snap, done: true };
+    st.actions = st.actions.slice(); st.actions[st.hero] = e.action;
+    if (e.action === "shove") st.opener = st.hero; else if (e.action === "call") st.caller = st.hero;
+    const a = analyse(s, st), [g, gcls] = grade(a, e.action);
+    st.result = { g: `Review: ${g}`, gcls, loss: e.loss, a, action: e.action, res: e.res, resEv: e.resEv };
+    state = st; render();
+    $("verdict").textContent = `Reviewing ${new Date(e.t).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}: ${g}`;
+  }
+  showTab("fb"); $("table").scrollIntoView({ behavior: "smooth", block: "start" });
+};
+["hx-seat", "hx-spot", "hx-grade"].forEach(id => $(id).onchange = () => { hxShown = 50; renderHistory(); });
+$("hx-hand").oninput = () => { hxShown = 50; renderHistory(); };
+$("hx-more").onclick = () => { hxShown += 50; renderHistory(); };
+$("st-scope").onchange = () => { hxShown = 50; renderStats(); };
+$("leaks").onclick = ev => {
+  const tr = ev.target.closest("tr[data-pos]"); if (!tr) return;
+  $("hx-seat").value = tr.dataset.pos; $("hx-hand").value = tr.dataset.hand; $("hx-spot").value = ""; $("hx-grade").value = "";
+  hxShown = 50; renderHistory(); $("hist").scrollIntoView({ behavior: "smooth", block: "center" });
+};
+$("b-newsess").onclick = () => {
+  sessionId = Date.now(); try { localStorage.setItem("gto-trainer-session-v1", sessionId); } catch (e) {}
+  $("st-scope").value = ""; renderStats();
+};
+$("hx-export").onclick = () => {
+  const blob = new Blob([JSON.stringify({ app: "tinh-gto-push-fold-trainer", version: 1, exported: new Date().toISOString(), history, replays }, null, 1)], { type: "application/json" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `gto-trainer-history-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+};
+$("hx-import").onchange = async ev => {
+  const f = ev.target.files[0]; if (!f) return;
+  try {
+    const d = JSON.parse(await f.text()), add = Array.isArray(d) ? d : d.history;
+    if (!Array.isArray(add)) throw new Error("bad file");
+    const have = new Set(history.map(e => e.t)), fresh = add.filter(e => e && typeof e.t === "number" && !have.has(e.t));
+    history = [...history, ...fresh].sort((a, b) => a.t - b.t); save();
+    if (Array.isArray(d.replays)) { const rt = new Set(replays.map(r => r.t)); replays = [...replays, ...d.replays.filter(r => !rt.has(r.t))].sort((a, b) => b.t - a.t).slice(0, 30); try { localStorage.setItem("gto-trainer-replays-v1", JSON.stringify(replays)); } catch (e) {} renderReplays(); }
+    $("hx-msg").textContent = `Loaded ${fresh.length} decision${fresh.length === 1 ? "" : "s"} (${add.length - fresh.length} already here).`;
+    $("st-scope").value = "all"; renderStats();
+  } catch (err) { $("hx-msg").textContent = "That file isn't a history file from this trainer."; }
+  ev.target.value = "";
+};
+let delArmed = false;
+$("hx-delete").onclick = () => {
+  if (!delArmed) { delArmed = true; $("hx-delete").textContent = "Click again to delete everything"; setTimeout(() => { delArmed = false; $("hx-delete").textContent = "Delete all history"; }, 4000); return; }
+  delArmed = false; $("hx-delete").textContent = "Delete all history";
+  history = []; save(); $("hx-msg").textContent = "History deleted."; renderStats();
+};
+
 function drawChart() {
-  const s = $("chart-svg"), Wd = s.clientWidth, H = s.clientHeight, h = history.filter(e => !e.quiz);
+  const s = $("chart-svg"), Wd = s.clientWidth, H = s.clientHeight, h = scoped().filter(e => !e.quiz);
   if (!Wd) return;
   const cum = arr => { let t = 0; return arr.map(x => t += x); };
   const a = [0, ...cum(h.map(e => e.res))], b = [0, ...cum(h.map(e => e.resEv))], c = [0, ...cum(h.map(e => -e.loss))];
@@ -1100,7 +1234,6 @@ $("sc-random").onclick = () => { $("sc-seat").value = $("sc-spot").value = $("sc
 ["sc-seat", "sc-spot", "sc-vs"].forEach(id => $(id).onchange = describeScenario);
 $("sc-hand").oninput = describeScenario;
 $("sc-hand").onkeydown = e => { if (e.key === "Enter") newHand(); };
-$("b-reset").onclick = () => { history = []; save(); renderStats(); };
 ["cfg-players", "cfg-stack", "cfg-ante", "cfg-bunch"].forEach(id => $(id).onchange = async () => {
   if ($("cfg-smode").value === "custom") {
     if (id === "cfg-players") seatStackInputs();
