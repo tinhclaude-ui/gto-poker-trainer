@@ -80,7 +80,28 @@ def act(cfg: TableConfig, strategies, hole, classes, rng, start=0, rec: HandReco
 
 
 def settle(cfg: TableConfig, rec: HandRecord, rest: np.ndarray, score_fn=None):
-    """Fill in board, realised and all-in-adjusted net chips for each position."""
+    """Fill in board, realised and all-in-adjusted results (bb) for each position.
+
+    Results are net chips, or with a payout table, ICM bb-equivalents of the final stacks.
+    """
+    rec = _settle_chips(cfg, rec, rest)
+    if cfg.payouts:
+        S = cfg.stack
+        if rec.board is None:
+            rec.net = rec.net_ev = cfg.utility(S + rec.net)
+        else:
+            o, c = rec.opener, rec.caller
+            E, _ = load_tables()
+            eq = E[rec.classes[o], rec.classes[c]]
+            win, lose = S + rec.net_ev.copy(), S + rec.net_ev.copy()
+            pot = win[o] + win[c]
+            win[o], win[c], lose[o], lose[c] = pot, 0.0, 0.0, pot
+            rec.net = cfg.utility(S + rec.net)
+            rec.net_ev = eq * cfg.utility(win) + (1 - eq) * cfg.utility(lose)
+    return rec
+
+
+def _settle_chips(cfg: TableConfig, rec: HandRecord, rest: np.ndarray):
     posted = cfg.posted()
     net = -posted.copy()
     D = posted.sum()

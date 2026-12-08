@@ -1,4 +1,4 @@
-# GTO Poker Trainer
+# tinh's GTO/Push Fold Trainer
 
 A game-theory-optimal (GTO) push/fold solver and trainer for **8-handed**
 (2 to 9 players) No-Limit Texas Hold'em.
@@ -68,6 +68,9 @@ EV(call) = 0.411×20.00 − 10 = -1.78 bb; EV(fold) = -1.00 bb.
 All commands accept `--players` (2–9), `--stack` (bb), `--ante` (bb) and `--bunching`, which
 accounts for the cards held by players who folded, using a Monte Carlo estimate (see
 [MONTE_CARLO.md §4](docs/MONTE_CARLO.md#4-checking-the-solver-with-simulation-the-bunching-effect)).
+They also accept `--icm 50,30,20`, which scores results in tournament prize money with the
+Independent Chip Model instead of chips (see [ICM.md](docs/ICM.md)). Under ICM, calling ranges
+tighten by a third to a half, and late-position shoves get wider.
 
 ## Web trainer
 
@@ -76,7 +79,7 @@ spot, a **Monte Carlo lab** (session simulator and equity calculator), a **range
 EV lost), optional antes, and progress charts stored in your browser.
 
 ```bash
-python -m gtotrainer export          # refresh web/solutions.json and web/equity.json
+python -m gtotrainer export          # refresh web/solutions/*.json (one per setup) and web/equity.json
 python -m http.server -d web 8000    # then open http://localhost:8000
 ```
 
@@ -96,7 +99,7 @@ python -m http.server -d web 8000    # then open http://localhost:8000
 
 ## Model assumptions
 
-Push/fold only, equal stacks, at most one caller (no overcalls), chip EV (no ICM).
+Push/fold only, equal stacks, at most one caller (no overcalls), chip EV by default (`--icm` for tournament payouts).
 Cards held by players who folded earlier are ignored by default, and `--bunching` corrects for them.
 Each assumption and why it was chosen is in
 [ALGORITHM.md §12](docs/ALGORITHM.md#12-approximations-and-limits). Push/fold is
@@ -122,6 +125,8 @@ gtotrainer/
   evaluator.py   vectorised 7-card hand evaluator
   equity.py      Monte Carlo equity table (shipped in data/equity_169.npz)
   solver.py      CFR+ push/fold solver, EVs, exploitability
+  icm.py         Independent Chip Model (tournament prize equity)
+  montecarlo.py  Monte Carlo equity, session simulator, spot verification, bunching
   analysis.py    per-decision EV and probability explanations, range charts
   strategies.py  GTO and leaky bot profiles
   table.py       dealing, action, showdown, simulations

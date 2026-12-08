@@ -15,6 +15,16 @@ def _table_args(p, players=8, stack=10.0):
     p.add_argument("--ante", type=float, default=0.0, help="ante per player in bb (default 0)")
     p.add_argument("--bunching", action="store_true",
                    help="account for cards held by players who folded (Monte Carlo estimate, slower first solve)")
+    p.add_argument("--icm", type=_payouts, default=(), metavar="50,30,20",
+                   help="tournament payouts (prize %% for 1st, 2nd, ...): score results with ICM instead of chips")
+
+
+def _payouts(text):
+    from .icm import parse_payouts
+    try:
+        return parse_payouts(text)
+    except ValueError as e:
+        raise argparse.ArgumentTypeError(str(e))
 
 
 def cmd_build_equity(a):
@@ -28,7 +38,7 @@ def cmd_chart(a):
     from .analysis import chart
     from .notation import to_notation
     from .solver import range_percent, solve
-    sol = solve(a.players, a.stack, a.ante, bunching=a.bunching)
+    sol = solve(a.players, a.stack, a.ante, bunching=a.bunching, payouts=a.icm)
     pos = sol.config.positions
     print(f"{a.players}-handed, {a.stack:g} bb, ante {a.ante:g}: exploitability {sol.exploitability*1000:.3f} mbb/hand\n")
     if a.vs:
@@ -52,7 +62,7 @@ def cmd_chart(a):
 def cmd_ev(a):
     from .analysis import call_decision, open_decision
     from .solver import solve
-    sol = solve(a.players, a.stack, a.ante, bunching=a.bunching)
+    sol = solve(a.players, a.stack, a.ante, bunching=a.bunching, payouts=a.icm)
     pos = sol.config.positions
     cls = CLASS_INDEX[a.hand]
     if a.vs:
@@ -65,7 +75,7 @@ def cmd_ev(a):
 def cmd_table(a):
     """Print EV of every hand for one spot, sorted."""
     from .solver import solve
-    sol = solve(a.players, a.stack, a.ante, bunching=a.bunching)
+    sol = solve(a.players, a.stack, a.ante, bunching=a.bunching, payouts=a.icm)
     pos = sol.config.positions
     p = pos.index(a.position)
     if a.vs:
@@ -82,7 +92,7 @@ def cmd_table(a):
 
 def cmd_play(a):
     from .trainer import run
-    run(a.players, a.stack, a.ante, a.hands, a.position, a.seed, explain=a.explain, focus=a.focus, bunching=a.bunching)
+    run(a.players, a.stack, a.ante, a.hands, a.position, a.seed, explain=a.explain, focus=a.focus, bunching=a.bunching, payouts=a.icm)
 
 
 def cmd_simulate(a):
@@ -91,7 +101,7 @@ def cmd_simulate(a):
     from .strategies import profiles
     from .table import simulate
     prof = profiles()
-    cfg = TableConfig(a.players, a.stack, a.ante, bunching=a.bunching)
+    cfg = TableConfig(a.players, a.stack, a.ante, bunching=a.bunching, payouts=a.icm)
     note = ("\nbb/100 = big blinds won per 100 hands. ±95% CI = 1.96 × standard deviation ÷ √hands: if the CI "
             "excludes 0 the result is statistically significant at the 5% level. 'EV' columns replace each "
             "all-in's actual outcome by equity × pot (same expected value, far less luck).")
@@ -125,7 +135,7 @@ def cmd_exploit(a):
     from .exploit import report
     from .solver import TableConfig
     from .strategies import profiles
-    print(report(TableConfig(a.players, a.stack, a.ante, bunching=a.bunching), profiles()[a.vs]))
+    print(report(TableConfig(a.players, a.stack, a.ante, bunching=a.bunching, payouts=a.icm), profiles()[a.vs]))
 
 
 def cmd_convergence(a):
@@ -150,7 +160,7 @@ def cmd_sessions(a):
     from .solver import TableConfig
     from .strategies import profiles
     prof = profiles()
-    r = sessions(TableConfig(a.players, a.stack, a.ante, bunching=a.bunching), prof[a.hero], prof[a.vs], a.session_hands,
+    r = sessions(TableConfig(a.players, a.stack, a.ante, bunching=a.bunching, payouts=a.icm), prof[a.hero], prof[a.vs], a.session_hands,
                  a.sessions, a.base_hands, a.seed)
     print(r.text())
 
@@ -158,7 +168,7 @@ def cmd_sessions(a):
 def cmd_verify(a):
     from .montecarlo import verify_spot
     from .solver import TableConfig
-    r = verify_spot(TableConfig(a.players, a.stack, a.ante, bunching=a.bunching), a.position, a.hand, a.vs, a.samples, a.seed)
+    r = verify_spot(TableConfig(a.players, a.stack, a.ante, bunching=a.bunching, payouts=a.icm), a.position, a.hand, a.vs, a.samples, a.seed)
     print(r.line())
     print(f"EV(fold) = {r.fold_ev:+.3f}. Simulated deals include card removal from players who folded earlier "
           "(the 'bunching' effect). " + ("The solver here models it too (--bunching)." if a.bunching else
@@ -171,23 +181,33 @@ def cmd_stats(a):
 
 
 def cmd_export(a):
+    """Write one JSON file per table setup to web/solutions/ (loaded on demand by the web trainer)."""
     from .solver import as_dict, solve
-    out = {}
+    out_dir = Path(a.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    keys = []
+
+    def write(key, sol):
+        (out_dir / f"{key}.json").write_text(json.dumps(as_dict(sol), separators=(",", ":")))
+        keys.append(key)
+
     for players in a.players:
         for st in a.stacks:
             for ante in a.antes:
                 key = f"{players}max_{st:g}" + (f"_a{ante:g}" if ante else "")
-                out[key] = as_dict(solve(players, st, ante))
+                write(key, solve(players, st, ante))
                 if players > 2 and not a.no_bunching:  # heads-up has no folded players
-                    out[key + "_b"] = as_dict(solve(players, st, ante, bunching=True))
+                    write(key + "_b", solve(players, st, ante, bunching=True))
+                if players > 2 and not a.no_icm:  # heads-up ICM with two payouts equals chip EV
+                    write(key + "_i", solve(players, st, ante, payouts=(0.5, 0.3, 0.2)))
                 print(f"solved {players}-max {st:g} bb ante {ante:g}", file=sys.stderr)
-    Path(a.out).write_text(json.dumps(out, separators=(",", ":")))
-    from .equity import load_tables
-    E, _ = load_tables()
-    eq_path = Path(a.out).with_name("equity.json")
-    eq_path.write_text(json.dumps({"classes": CLASS_NAMES, "equity": [[round(float(x), 4) for x in row] for row in E]},
-                                  separators=(",", ":")))
-    print(f"wrote {a.out} and {eq_path}")
+    if not a.no_equity:
+        from .equity import load_tables
+        E, _ = load_tables()
+        eq_path = out_dir.parent / "equity.json"
+        eq_path.write_text(json.dumps({"classes": CLASS_NAMES, "equity": [[round(float(x), 4) for x in row] for row in E]},
+                                      separators=(",", ":")))
+    print(f"wrote {len(keys)} files to {out_dir}")
 
 
 def main(argv=None):
@@ -280,10 +300,12 @@ def main(argv=None):
 
     p = sub.add_parser("export", help="export solutions as JSON (for the web trainer)")
     p.add_argument("--players", type=int, nargs="+", default=[8, 2])
-    p.add_argument("--stacks", type=float, nargs="+", default=[5, 8, 10, 12, 15, 20])
+    p.add_argument("--stacks", type=float, nargs="+", default=list(range(3, 26)), help="stacks in bb (default 3..25)")
     p.add_argument("--antes", type=float, nargs="+", default=[0.0, 0.125], help="antes in bb (default 0 and 0.125)")
-    p.add_argument("--out", default="web/solutions.json")
+    p.add_argument("--out-dir", default="web/solutions", help="folder for the per-setup JSON files")
+    p.add_argument("--no-equity", action="store_true", help="don't rewrite web/equity.json")
     p.add_argument("--no-bunching", action="store_true", help="skip the card-bunching variants")
+    p.add_argument("--no-icm", action="store_true", help="skip the ICM (50/30/20 payout) variants")
     p.set_defaults(fn=cmd_export)
 
     a = ap.parse_args(argv)

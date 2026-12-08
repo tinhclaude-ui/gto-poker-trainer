@@ -74,7 +74,7 @@ def choose_drill(cfg: TableConfig, rng, focus: str | None, history: list[dict]):
 
 
 def make_decision(cfg, rec: HandRecord, hero: int) -> Decision:
-    sol = solve(cfg.players, cfg.stack, cfg.ante, bunching=cfg.bunching)
+    sol = solve(cfg.players, cfg.stack, cfg.ante, bunching=cfg.bunching, payouts=cfg.payouts)
     cls = rec.classes[hero]
     if rec.opener is None:
         return open_decision(sol, hero, cls)
@@ -82,13 +82,14 @@ def make_decision(cfg, rec: HandRecord, hero: int) -> Decision:
 
 
 def run(players=8, stack=10.0, ante=0.0, hands=20, position=None, seed=None,
-        input_fn=input, out=print, history: Path = HISTORY, explain="always", focus=None, bunching=False):
-    cfg = TableConfig(players=players, stack=stack, ante=ante, bunching=bunching)
+        input_fn=input, out=print, history: Path = HISTORY, explain="always", focus=None, bunching=False, payouts=()):
+    cfg = TableConfig(players=players, stack=stack, ante=ante, bunching=bunching, payouts=tuple(payouts))
     rng = np.random.default_rng(seed)
-    out(f"\n=== GTO push/fold trainer: {players}-handed, {stack:g} bb stacks"
-        + (f", {ante:g} bb ante" if ante else "") + " ===")
+    out(f"\n=== tinh's GTO/Push Fold Trainer: {players}-handed, {stack:g} bb stacks"
+        + (f", {ante:g} bb ante" if ante else "")
+        + (", ICM payouts " + "/".join(f"{100*x:g}" for x in payouts) + "%" if payouts else "") + " ===")
     out("Solving the equilibrium (CFR+)...")
-    sol = solve(players, stack, ante, bunching=bunching)
+    sol = solve(players, stack, ante, bunching=bunching, payouts=tuple(payouts))
     out(f"Done. Exploitability {sol.exploitability*1000:.2f} mbb/hand (0 = perfect Nash).")
     out("Answer s = shove/call, f = fold, q = quit.\n")
     session = []
