@@ -69,16 +69,15 @@ EV(call) = 0.411×20.00 − 10 = -1.78 bb; EV(fold) = -1.00 bb.
 All commands accept `--players` (2–9), `--stack` (bb), `--ante` (bb) and `--bunching`, which
 accounts for the cards held by players who folded, using a Monte Carlo estimate (see
 [MONTE_CARLO.md §4](docs/MONTE_CARLO.md#4-checking-the-solver-with-simulation-the-bunching-effect)).
-They also accept `--icm 50,30,20`, which scores results in tournament prize money with the
-Independent Chip Model instead of chips (see [ICM.md](docs/ICM.md)). Under ICM, calling ranges
-tighten by a third to a half, and late-position shoves get wider.
+Everything assumes a cash game (chip EV). For tournaments there is an optional `--icm 50,30,20`
+flag that scores results in prize money with the Independent Chip Model (see [ICM.md](docs/ICM.md)).
 
 ## Web trainer
 
 `web/` is a browser version of the trainer: a felt table, the range grid for each
 spot, a **scenario builder** (pick your seat, hand and spot or randomize them, replay any of your last 30 hands,
 and see your GTO score for that scenario), an **opponents' ranges** panel (what each GTO player calls or shoves with,
-plus hypothetical hands drawn from those ranges), a **stack slider** (3–25 bb), chip or **tournament (ICM)** payouts,
+plus hypothetical hands drawn from those ranges), a **stack slider** (3–25 bb), cash-game chip EV,
 a **Monte Carlo lab** (session simulator and equity calculator), a **range quiz** (paint the range you think GTO plays,
 then get scored by EV lost), optional antes, and progress charts stored in your browser.
 

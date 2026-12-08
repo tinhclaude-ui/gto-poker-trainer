@@ -198,7 +198,7 @@ def cmd_export(a):
                 bundle[key] = as_dict(solve(players, st, ante))
                 if players > 2 and not a.no_bunching:  # heads-up has no folded players
                     bundle[key + "_b"] = as_dict(solve(players, st, ante, bunching=True))
-                if players > 2 and not a.no_icm:  # heads-up ICM with two payouts equals chip EV
+                if players > 2 and a.icm_variants:  # heads-up ICM with two payouts equals chip EV
                     bundle[key + "_i"] = as_dict(solve(players, st, ante, payouts=(0.5, 0.3, 0.2)))
                 print(f"solved {players}-max {st:g} bb ante {ante:g}", file=sys.stderr)
             (out_dir / f"{players}max_{st:g}.json").write_text(json.dumps(bundle, separators=(",", ":")))
@@ -309,7 +309,7 @@ def main(argv=None):
     p.add_argument("--out-dir", default="web/solutions", help="folder for the per-setup JSON files")
     p.add_argument("--no-equity", action="store_true", help="don't rewrite web/equity.json")
     p.add_argument("--no-bunching", action="store_true", help="skip the card-bunching variants")
-    p.add_argument("--no-icm", action="store_true", help="skip the ICM (50/30/20 payout) variants")
+    p.add_argument("--icm-variants", action="store_true", help="also export ICM (50/30/20 payout) variants")
     p.set_defaults(fn=cmd_export)
 
     a = ap.parse_args(argv)

@@ -140,7 +140,6 @@ td.n,th.n{text-align:right;white-space:nowrap}
     <label for="cfg-players">Table<select id="cfg-players"><option value="8">8-handed</option><option value="2">Heads-up</option></select></label>
     <label for="cfg-stack">Stacks: <b id="stack-val">10</b> bb<input type="range" id="cfg-stack" min="3" max="25" step="1" value="10"></label>
     <label for="cfg-ante">Ante<select id="cfg-ante"><option value="0">None</option><option value="0.125">12.5% of BB</option></select></label>
-    <label for="cfg-pay">Payouts<select id="cfg-pay"><option value="">Chips (cash game)</option><option value="i">Tournament 50/30/20 (ICM)</option></select></label>
     <label for="cfg-bunch">Folded cards<select id="cfg-bunch"><option value="">Ignore (standard)</option><option value="b">Account for bunching</option></select></label>
     <label for="cfg-drill">Drill<select id="cfg-drill"><option value="">All spots</option><option value="open">Opens only</option><option value="call">Facing a shove</option><option value="leaks">My leaks</option></select></label>
   </div>
@@ -241,7 +240,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
     <div><h2>Biggest leaks</h2><div class="scroll"><table id="leaks"><thead><tr><th>Spot</th><th>Hand</th><th>You</th><th class="n">Times</th><th class="n">EV lost</th></tr></thead><tbody></tbody></table></div>
     <p><button class="b-fold" id="b-reset">Reset history</button></p></div>
   </div>
-  <p class="muted">Model: everyone has the same stack, players either fold or go all-in, at most one caller. Payouts are in chips, or with "Tournament", in prize money under the Independent Chip Model (ICM), shown as bb-equivalents. "Account for bunching" adjusts for the cards that folded players took, using a Monte Carlo estimate. Equities are Monte Carlo estimates (±0.16 percentage points). Your history is kept only in this browser.</p>
+  <p class="muted">Model: everyone has the same stack, players either fold or go all-in, at most one caller, cash-game chip EV. "Account for bunching" adjusts for the cards that folded players took, using a Monte Carlo estimate. Equities are Monte Carlo estimates (±0.16 percentage points). Your history is kept only in this browser.</p>
 </section>
 <script>
 {
@@ -294,7 +293,7 @@ let state = null, history = [];
 try { history = JSON.parse(localStorage.getItem("gto-trainer-history-v1") || "[]"); } catch (e) { history = []; }
 const save = () => { try { localStorage.setItem("gto-trainer-history-v1", JSON.stringify(history)); } catch (e) {} };
 const cfgKey = () => `${$("cfg-players").value}max_${$("cfg-stack").value}` + ($("cfg-ante").value !== "0" ? `_a${$("cfg-ante").value}` : "")
-  + ($("cfg-players").value === "2" ? "" : $("cfg-pay").value ? "_i" : $("cfg-bunch").value ? "_b" : "");
+  + ($("cfg-players").value === "2" ? "" : $("cfg-bunch").value ? "_b" : "");
 const sol = () => SOL[cfgKey()];
 // Solutions are one file per table size and stack (web/solutions/8max_10.json), fetched the first time they are needed.
 async function ensureSol() {
@@ -483,7 +482,7 @@ function replayState(snap) {
 /* replays: the last 30 hands, with the exact cards and the action before you */
 let replays = [];
 try { replays = JSON.parse(localStorage.getItem("gto-trainer-replays-v1") || "[]"); } catch (e) { replays = []; }
-const cfgVals = () => ({ players: $("cfg-players").value, stack: $("cfg-stack").value, ante: $("cfg-ante").value, pay: $("cfg-pay").value, bunch: $("cfg-bunch").value });
+const cfgVals = () => ({ players: $("cfg-players").value, stack: $("cfg-stack").value, ante: $("cfg-ante").value, bunch: $("cfg-bunch").value });
 function saveReplay(st, r) {
   replays.unshift({ t: Date.now(), cfg: cfgVals(), snap: st.snap, pos: sol().positions[st.hero], hand: st.hole[st.hero].slice().sort((a, b) => b - a).map(cardTxt).join(""),
     spot: st.spot === "open" ? "folded to you" : `vs ${sol().positions[st.opener]} shove`, action: r.action, grade: r.g, loss: r.loss });
@@ -502,7 +501,7 @@ function renderScore() {
 function renderReplays() {
   if (!replays.length) return;
   $("sc-replays").innerHTML = `<table class="replays"><tbody>${replays.slice(0, 12).map((e, k) => `<tr>
-    <td>${e.cfg.players === "2" ? "HU" : "8-max"} ${e.cfg.stack} bb${e.cfg.pay ? " ICM" : ""}</td><td>${e.pos}</td><td><b>${e.hand}</b></td><td>${e.spot}</td>
+    <td>${e.cfg.players === "2" ? "HU" : "8-max"} ${e.cfg.stack} bb</td><td>${e.pos}</td><td><b>${e.hand}</b></td><td>${e.spot}</td>
     <td>you ${e.action}: ${e.grade}${e.loss > 0.005 ? ` (−${e.loss.toFixed(2)} bb)` : ""}</td>
     <td><button class="b-fold" type="button" data-k="${k}">Replay</button></td></tr>`).join("")}</tbody></table>`;
 }
@@ -510,7 +509,7 @@ $("sc-replays").onclick = async e => {
   const b = e.target.closest("button"); if (!b) return;
   const r = replays[+b.dataset.k];
   $("cfg-players").value = r.cfg.players; $("cfg-stack").value = r.cfg.stack; $("stack-val").textContent = r.cfg.stack;
-  $("cfg-ante").value = r.cfg.ante; $("cfg-pay").value = r.cfg.pay; $("cfg-bunch").value = r.cfg.bunch;
+  $("cfg-ante").value = r.cfg.ante; $("cfg-bunch").value = r.cfg.bunch;
   try { await ensureSol(); } catch (err) { $("sc-msg").textContent = "Could not load that setup."; return; }
   fillPositions(); fillScenarioSeats(); fillQuizSpots();
   replayState(r.snap);
@@ -985,7 +984,7 @@ $("sc-random").onclick = () => { $("sc-seat").value = $("sc-spot").value = $("sc
 $("sc-hand").oninput = describeScenario;
 $("sc-hand").onkeydown = e => { if (e.key === "Enter") newHand(); };
 $("b-reset").onclick = () => { history = []; save(); renderStats(); };
-["cfg-players", "cfg-stack", "cfg-ante", "cfg-bunch", "cfg-pay"].forEach(id => $(id).onchange = async () => {
+["cfg-players", "cfg-stack", "cfg-ante", "cfg-bunch"].forEach(id => $(id).onchange = async () => {
   try { await ensureSol(); } catch (e) { $("pot").textContent = "Could not load this setup."; return; }
   fillPositions(); fillScenarioSeats(); fillQuizSpots(); renderQuiz(false); newHand(); });
 $("cfg-stack").oninput = () => { $("stack-val").textContent = $("cfg-stack").value; };
