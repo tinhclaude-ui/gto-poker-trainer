@@ -71,7 +71,9 @@ button:disabled{opacity:.4;cursor:default}
 .grid{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:2px;margin-top:8px}
 .grid div{aspect-ratio:1;display:flex;align-items:center;justify-content:center;font:600 11px Inter,sans-serif;border-radius:3px;color:var(--ink);background:var(--line)}
 .grid div.me{outline:3px solid var(--red);outline-offset:-1px;z-index:1}
-.builder{margin-top:14px;background:var(--panel)}.builder summary{cursor:pointer;font-size:18px}
+.tabs{display:flex;gap:4px;border-bottom:2px solid var(--line);margin:-4px 0 14px}
+.tabs button{background:none;border:0;border-bottom:3px solid transparent;margin-bottom:-2px;border-radius:0;padding:0 14px;min-height:44px;color:var(--ink);opacity:.65}
+.tabs button[aria-selected="true"]{border-bottom-color:var(--red);opacity:1}
 .scrow{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
 .scrow label{display:flex;flex-direction:column;font-size:13px;gap:2px;color:var(--muted, #5b6b62)}
 .scrow input{font:16px Inter,sans-serif;padding:8px 10px;border-radius:8px;border:1px solid var(--line);min-height:44px;width:200px}
@@ -156,8 +158,20 @@ td.n,th.n{text-align:right;white-space:nowrap}
       <button class="b-fold" id="b-replay" disabled>Replay hand</button>
       <span class="kbd">Keys: S shove/call, F fold, N next, R replay</span>
     </div>
-    <details class="panel builder" id="builder" open>
-      <summary><b>Scenario builder</b> <span class="muted" id="sc-summary">Random hands</span></summary>
+  </section>
+  <section class="panel side">
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" id="tab-fb" aria-selected="true" aria-controls="feedback">Your decision</button>
+      <button type="button" role="tab" id="tab-sc" aria-selected="false" aria-controls="builder">Scenario builder</button>
+    </div>
+    <div id="feedback" role="tabpanel" aria-labelledby="tab-fb">
+      <p class="verdict" id="verdict">Your move</p>
+      <div id="detail" class="muted">Decide, then see the EV of both actions, the probability math behind them and the full GTO range for this spot.</div>
+      <div id="rangebox"></div>
+      <div id="oppbox"></div>
+    </div>
+    <div class="builder" id="builder" role="tabpanel" aria-labelledby="tab-sc" hidden>
+      <p style="margin:0"><b>Current scenario:</b> <span class="muted" id="sc-summary">Random hands</span></p>
       <p class="muted" style="margin:6px 0 10px">Pick a seat, a hand and a spot, or leave any of them on Random. Every "Next hand" deals a new scenario that matches, and GTO judges your decision.</p>
       <div class="scrow">
         <label for="sc-seat">Your seat<select id="sc-seat" class="light"><option value="">Random</option></select></label>
@@ -174,13 +188,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
       <p id="sc-score" class="muted" style="margin:10px 0 0"></p>
       <h3 style="margin:16px 0 6px;font-size:17px">Replay a past hand</h3>
       <div id="sc-replays" class="muted">Hands you play show up here. Replay one to try the same cards and spot again.</div>
-    </details>
-  </section>
-  <section class="panel" id="feedback">
-    <p class="verdict" id="verdict">Your move</p>
-    <div id="detail" class="muted">Decide, then see the EV of both actions, the probability math behind them and the full GTO range for this spot.</div>
-    <div id="rangebox"></div>
-    <div id="oppbox"></div>
+    </div>
   </section>
 </main>
 <section class="quiz" id="quiz">
@@ -451,6 +459,11 @@ function fillScenarioSeats() {
   }
 }
 
+function showTab(which) {
+  const fb = which === "fb";
+  $("feedback").hidden = !fb; $("builder").hidden = fb;
+  $("tab-fb").setAttribute("aria-selected", fb); $("tab-sc").setAttribute("aria-selected", !fb);
+}
 function newHand() {
   const s = sol(), n = s.players;
   const sc = describeScenario();
@@ -521,7 +534,7 @@ $("sc-replays").onclick = async e => {
   $("cfg-ante").value = r.cfg.ante; $("cfg-bunch").value = r.cfg.bunch;
   try { await ensureSol(); } catch (err) { $("sc-msg").textContent = "Could not load that setup."; return; }
   fillPositions(); fillScenarioSeats(); fillQuizSpots();
-  replayState(r.snap);
+  replayState(r.snap); showTab("fb");
   $("table").scrollIntoView({ behavior: "smooth", block: "start" });
 };
 
@@ -622,7 +635,7 @@ function answer(choice) {
   st.done = true; st.result = { g, gcls, loss, a, action, res, resEv };
   history.push({ t: Date.now(), cfg: cfgKey(), pos: P[st.hero], hand: CLASSES[st.cls[st.hero]], spot: st.spot,
                  vs: st.spot === "call" ? P[st.opener] : null, action, loss, res, resEv, sc: $("sc-summary").textContent, ok: g === "Correct" || g.startsWith("Acceptable") });
-  save(); render(); renderStats(); saveReplay(st, st.result); renderScore();
+  save(); render(); renderStats(); saveReplay(st, st.result); renderScore(); showTab("fb");
 }
 
 /* ---- rendering ---- */
@@ -987,7 +1000,9 @@ $("b-shove").onclick = () => answer("shove");
 $("b-fold").onclick = () => answer("fold");
 $("b-next").onclick = newHand;
 $("b-replay").onclick = () => { if (state && state.snap) replayState(state.snap); };
-$("sc-play").onclick = () => { $("sc-play").blur(); newHand(); $("table").scrollIntoView({ behavior: "smooth", block: "start" }); };
+$("sc-play").onclick = () => { $("sc-play").blur(); newHand(); showTab("fb"); $("table").scrollIntoView({ behavior: "smooth", block: "start" }); };
+$("tab-fb").onclick = () => showTab("fb");
+$("tab-sc").onclick = () => showTab("sc");
 $("sc-random").onclick = () => { $("sc-seat").value = $("sc-spot").value = $("sc-vs").value = $("sc-hand").value = ""; describeScenario(); newHand(); };
 ["sc-seat", "sc-spot", "sc-vs"].forEach(id => $(id).onchange = describeScenario);
 $("sc-hand").oninput = describeScenario;
