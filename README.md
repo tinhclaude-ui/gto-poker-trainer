@@ -25,6 +25,8 @@ Start with [docs/ALGORITHM.md](docs/ALGORITHM.md) for how it works, with citatio
 [docs/STUDY_GUIDE.md](docs/STUDY_GUIDE.md) for a lesson plan with range tables in standard notation.
 [docs/MONTE_CARLO.md](docs/MONTE_CARLO.md) covers the equity calculator and the session (variance) simulator.
 
+> Earlier versions are kept as frozen snapshots: [`v3/`](v3/VERSION.md) is version 3.
+
 ## Quick start
 
 ```bash
