@@ -266,10 +266,10 @@ const save = () => { try { localStorage.setItem("gto-trainer-history-v1", JSON.s
 const cfgKey = () => `${$("cfg-players").value}max_${$("cfg-stack").value}` + ($("cfg-ante").value !== "0" ? `_a${$("cfg-ante").value}` : "")
   + ($("cfg-players").value === "2" ? "" : $("cfg-pay").value ? "_i" : $("cfg-bunch").value ? "_b" : "");
 const sol = () => SOL[cfgKey()];
-// Solutions are one file per table setup (web/solutions/<key>.json), fetched the first time they are needed.
+// Solutions are one file per table size and stack (web/solutions/8max_10.json), fetched the first time they are needed.
 async function ensureSol() {
   const k = cfgKey();
-  if (!SOL[k]) SOL[k] = await fetch(`solutions/${k}.json`).then(r => { if (!r.ok) throw new Error(k); return r.json(); });
+  if (!SOL[k]) Object.assign(SOL, await fetch(`solutions/${k.match(/^\d+max_\d+/)[0]}.json`).then(r => { if (!r.ok) throw new Error(k); return r.json(); }));
   return SOL[k];
 }
 // Independent Chip Model (Malmuth-Harville): share of the prize pool for each stack.

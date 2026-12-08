@@ -181,33 +181,34 @@ def cmd_stats(a):
 
 
 def cmd_export(a):
-    """Write one JSON file per table setup to web/solutions/ (loaded on demand by the web trainer)."""
+    """Write one JSON file per table size and stack to web/solutions/ (loaded on demand by the web trainer).
+
+    Each file maps setup keys (e.g. 8max_10, 8max_10_a0.125, 8max_10_b, 8max_10_i) to solutions.
+    """
     from .solver import as_dict, solve
     out_dir = Path(a.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    keys = []
-
-    def write(key, sol):
-        (out_dir / f"{key}.json").write_text(json.dumps(as_dict(sol), separators=(",", ":")))
-        keys.append(key)
-
+    n_files = 0
     for players in a.players:
         for st in a.stacks:
+            bundle = {}
             for ante in a.antes:
                 key = f"{players}max_{st:g}" + (f"_a{ante:g}" if ante else "")
-                write(key, solve(players, st, ante))
+                bundle[key] = as_dict(solve(players, st, ante))
                 if players > 2 and not a.no_bunching:  # heads-up has no folded players
-                    write(key + "_b", solve(players, st, ante, bunching=True))
+                    bundle[key + "_b"] = as_dict(solve(players, st, ante, bunching=True))
                 if players > 2 and not a.no_icm:  # heads-up ICM with two payouts equals chip EV
-                    write(key + "_i", solve(players, st, ante, payouts=(0.5, 0.3, 0.2)))
+                    bundle[key + "_i"] = as_dict(solve(players, st, ante, payouts=(0.5, 0.3, 0.2)))
                 print(f"solved {players}-max {st:g} bb ante {ante:g}", file=sys.stderr)
+            (out_dir / f"{players}max_{st:g}.json").write_text(json.dumps(bundle, separators=(",", ":")))
+            n_files += 1
     if not a.no_equity:
         from .equity import load_tables
         E, _ = load_tables()
         eq_path = out_dir.parent / "equity.json"
         eq_path.write_text(json.dumps({"classes": CLASS_NAMES, "equity": [[round(float(x), 4) for x in row] for row in E]},
                                       separators=(",", ":")))
-    print(f"wrote {len(keys)} files to {out_dir}")
+    print(f"wrote {n_files} files to {out_dir}")
 
 
 def main(argv=None):

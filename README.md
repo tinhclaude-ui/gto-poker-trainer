@@ -79,7 +79,7 @@ spot, a **Monte Carlo lab** (session simulator and equity calculator), a **range
 EV lost), optional antes, and progress charts stored in your browser.
 
 ```bash
-python -m gtotrainer export          # refresh web/solutions/*.json (one per setup) and web/equity.json
+python -m gtotrainer export          # refresh web/solutions/*.json (one per table size and stack) and web/equity.json
 python -m http.server -d web 8000    # then open http://localhost:8000
 ```
 
