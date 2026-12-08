@@ -356,9 +356,11 @@ push/fold tools or are clearly labelled:
    The optional `--bunching` mode feeds Monte Carlo estimates of it back into the solver.
    That tightens late-position ranges (SB 58.4% → 54.8% at 10 bb) and brings
    simulation and solver into agreement.
-5. **Chip EV, not ICM.** In tournaments, chips aren't worth a fixed amount of
-   money. The **Independent Chip Model** [14] converts stacks into prize equity
-   and would tighten calling ranges near the money.
+5. **Chip EV by default.** In tournaments, chips aren't worth a fixed amount of
+   money. The **Independent Chip Model** [14] converts stacks into prize equity.
+   `--icm 50,30,20` solves with ICM payoffs, working backwards from the SB because
+   a player who folds still gains when others bust. It tightens calling ranges by a
+   third to a half at 8-max, 10 bb. See [ICM.md](ICM.md).
 6. **Monte Carlo equities** have about 0.16 percentage points of standard error per
    class pair. This only matters for hands right at the edge of a range,
    which by definition have almost equal EV for both actions.

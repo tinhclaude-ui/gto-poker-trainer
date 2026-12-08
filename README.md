@@ -1,4 +1,4 @@
-# GTO Poker Trainer
+# tinh's GTO/Push Fold Trainer
 
 A game-theory-optimal (GTO) push/fold solver and trainer for **8-handed**
 (2 to 9 players) No-Limit Texas Hold'em.
@@ -51,6 +51,7 @@ EV(call) = 0.411×20.00 − 10 = -1.78 bb; EV(fold) = -1.00 bb.
 | Command | What it does |
 |---|---|
 | `play [--players 8] [--stack 10] [--position CO] [--hands 20] [--focus open\|call\|leaks]` | Interactive trainer. Answer `s` (shove/call) or `f` (fold). `--focus leaks` drills the seats and spots where your history shows the most EV lost. |
+| `play --position BB --vs SB --hand A9o` | Scenario mode: fix your seat, your hand (`AhKd`, `AKs`, `77`, `QQ+`) and/or the shover; anything left out is random. Every hand deals that scenario and GTO grades it. |
 | `stats` | Accuracy, EV lost per decision, results with 95% CI, biggest leaks, trend. |
 | `chart [--position BTN] [--vs UTG]` | Equilibrium summary, or a 13×13 shoving or calling chart. |
 | `ev --position BB --vs BTN --hand K9o` | The full EV and probability breakdown for one decision. |
@@ -68,15 +69,20 @@ EV(call) = 0.411×20.00 − 10 = -1.78 bb; EV(fold) = -1.00 bb.
 All commands accept `--players` (2–9), `--stack` (bb), `--ante` (bb) and `--bunching`, which
 accounts for the cards held by players who folded, using a Monte Carlo estimate (see
 [MONTE_CARLO.md §4](docs/MONTE_CARLO.md#4-checking-the-solver-with-simulation-the-bunching-effect)).
+Everything assumes a cash game (chip EV). For tournaments there is an optional `--icm 50,30,20`
+flag that scores results in prize money with the Independent Chip Model (see [ICM.md](docs/ICM.md)).
 
 ## Web trainer
 
 `web/` is a browser version of the trainer: a felt table, the range grid for each
-spot, a **Monte Carlo lab** (session simulator and equity calculator), a **range quiz** (paint the range you think GTO plays, then get scored by
-EV lost), optional antes, and progress charts stored in your browser.
+spot, a **scenario builder** (pick your seat, hand and spot or randomize them, replay any of your last 30 hands,
+and see your GTO score for that scenario), an **opponents' ranges** panel (what each GTO player calls or shoves with,
+plus hypothetical hands drawn from those ranges), a **stack slider** (3–25 bb), cash-game chip EV,
+a **Monte Carlo lab** (session simulator and equity calculator), a **range quiz** (paint the range you think GTO plays,
+then get scored by EV lost), optional antes, and progress charts stored in your browser.
 
 ```bash
-python -m gtotrainer export          # refresh web/solutions.json and web/equity.json
+python -m gtotrainer export          # refresh web/solutions/*.json (one per table size and stack) and web/equity.json
 python -m http.server -d web 8000    # then open http://localhost:8000
 ```
 
@@ -96,7 +102,7 @@ python -m http.server -d web 8000    # then open http://localhost:8000
 
 ## Model assumptions
 
-Push/fold only, equal stacks, at most one caller (no overcalls), chip EV (no ICM).
+Push/fold only, equal stacks, at most one caller (no overcalls), chip EV by default (`--icm` for tournament payouts).
 Cards held by players who folded earlier are ignored by default, and `--bunching` corrects for them.
 Each assumption and why it was chosen is in
 [ALGORITHM.md §12](docs/ALGORITHM.md#12-approximations-and-limits). Push/fold is
@@ -122,6 +128,8 @@ gtotrainer/
   evaluator.py   vectorised 7-card hand evaluator
   equity.py      Monte Carlo equity table (shipped in data/equity_169.npz)
   solver.py      CFR+ push/fold solver, EVs, exploitability
+  icm.py         Independent Chip Model (tournament prize equity)
+  montecarlo.py  Monte Carlo equity, session simulator, spot verification, bunching
   analysis.py    per-decision EV and probability explanations, range charts
   strategies.py  GTO and leaky bot profiles
   table.py       dealing, action, showdown, simulations

@@ -35,7 +35,10 @@ grouped by subject. Bracketed numbers refer to the references in ALGORITHM.md.
 | **mbb/hand** | Milli-big-blinds per hand (1/1000 bb). The unit for exploitability. |
 | **Leak** | A systematic mistake that loses money over time. |
 | **Nit / maniac / calling station** | Player types: too tight / too aggressive / calls too much. Used as test opponents. |
-| **ICM (Independent Chip Model)** | Converts tournament chip stacks into prize-money equity [14]. Not used here (chip EV only). |
+| **ICM (Independent Chip Model)** | Converts tournament chip stacks into prize-money equity [14]: P(1st) = your share of the chips, then the lower places are filled the same way. Enabled with `--icm`. See ICM.md. |
+| **Risk premium (ICM)** | The extra equity, beyond pot odds, that a call needs in a tournament because busting costs more prize money than doubling up gains. |
+| **bb-equivalent** | Prize equity expressed in big blinds: share of the prize pool × total chips − starting stack. Equals chip EV when the winner takes all. |
+| **Backward induction** | Solving a sequential game from the last decision back to the first, using each later solution as the value of reaching it. Used for ICM sub-games. |
 | **Chip EV (cEV)** | Expected value measured in chips rather than money. |
 
 ## Probability and statistics
