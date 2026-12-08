@@ -930,9 +930,20 @@ $("b-newsess").onclick = () => {
   sessionId = Date.now(); try { localStorage.setItem("gto-trainer-session-v1", sessionId); } catch (e) {}
   $("st-scope").value = ""; renderStats();
 };
-$("hx-export").onclick = () => {
-  const blob = new Blob([JSON.stringify({ app: "tinh-gto-push-fold-trainer", version: 1, exported: new Date().toISOString(), history, replays }, null, 1)], { type: "application/json" });
-  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `gto-trainer-history-${new Date().toISOString().slice(0, 10)}.json`;
+// Inside claude.ai the page saves files through the "downloads" capability; opened on its own
+// (e.g. python -m http.server) it falls back to an ordinary browser download.
+let DL = null;
+if (window.claude && window.claude.use) window.claude.use("downloads").then(x => { DL = x; }).catch(() => {});
+$("hx-export").onclick = async () => {
+  const filename = `gto-trainer-history-${new Date().toISOString().slice(0, 10)}.json`;
+  const data = JSON.stringify({ app: "tinh-gto-push-fold-trainer", version: 1, exported: new Date().toISOString(), history, replays }, null, 1);
+  if (DL) {
+    try { await DL.save({ filename, data }); $("hx-msg").textContent = "History saved."; }
+    catch (err) { $("hx-msg").textContent = err && err.code === "declined" ? "Download cancelled." : "Saving isn't available here; open the page in a browser to download your history."; }
+    return;
+  }
+  if (window.claude) { $("hx-msg").textContent = "Saving isn't available in this view yet. Try again in a moment."; return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([data], { type: "application/json" })); a.download = filename;
   document.body.appendChild(a); a.click(); a.remove();
 };
 $("hx-import").onchange = async ev => {
