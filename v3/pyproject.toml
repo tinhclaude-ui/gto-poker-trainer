@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gto-poker-trainer"
+version = "0.1.0"
+description = "N-handed No-Limit Hold'em push/fold GTO solver (CFR+) with per-hand EVs and an interactive trainer"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+gtotrainer = "gtotrainer.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["gtotrainer*"]
+
+[tool.setuptools.package-data]
+gtotrainer = ["data/*.npz"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
