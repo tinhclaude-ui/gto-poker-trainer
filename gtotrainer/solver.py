@@ -430,9 +430,11 @@ def range_percent(strategy: np.ndarray) -> float:
 def as_dict(sol: Solution) -> dict:
     """JSON-friendly export of a solution (used by the web trainer)."""
     cfg = sol.config
-    out = {"players": cfg.players, "stack": cfg.stack, "stacks": [float(x) for x in cfg.stack_vec()], "ante": cfg.ante,
+    out = {"players": cfg.players, "stack": cfg.stack, "ante": cfg.ante,
            "positions": cfg.positions, "classes": CLASS_NAMES,
            "exploitability": sol.exploitability, "payouts": list(cfg.payouts), "subgames": {}}
+    if cfg.stacks:
+        out["stacks"] = [float(x) for x in cfg.stacks]
     r = lambda a: [round(float(x), 4) for x in a]
     for p, sg in sol.subgames.items():
         out["subgames"][cfg.positions[p]] = {

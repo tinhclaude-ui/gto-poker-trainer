@@ -71,6 +71,7 @@ EV(call) = 0.411×20.00 − 10 = -1.78 bb; EV(fold) = -1.00 bb.
 All commands accept `--players` (2–9), `--stack` (bb), `--ante` (bb) and `--bunching`, which
 accounts for the cards held by players who folded, using a Monte Carlo estimate (see
 [MONTE_CARLO.md §4](docs/MONTE_CARLO.md#4-checking-the-solver-with-simulation-the-bunching-effect)).
+`--seat-stacks 10,10,10,10,10,30,10,5` gives each seat (UTG first, BB last) its own stack.
 Everything assumes a cash game (chip EV). For tournaments there is an optional `--icm 50,30,20`
 flag that scores results in prize money with the Independent Chip Model (see [ICM.md](docs/ICM.md)).
 
@@ -104,7 +105,7 @@ python -m http.server -d web 8000    # then open http://localhost:8000
 
 ## Model assumptions
 
-Push/fold only, equal stacks, at most one caller (no overcalls), chip EV by default (`--icm` for tournament payouts).
+Push/fold only, at most one caller (no overcalls), cash-game chip EV. Stacks are equal by default; `--seat-stacks` (or "Different per seat" on the web) sets each seat's stack, and all-ins are played for the effective stack.
 Cards held by players who folded earlier are ignored by default, and `--bunching` corrects for them.
 Each assumption and why it was chosen is in
 [ALGORITHM.md §12](docs/ALGORITHM.md#12-approximations-and-limits). Push/fold is

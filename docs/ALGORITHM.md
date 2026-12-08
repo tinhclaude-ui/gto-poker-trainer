@@ -347,7 +347,16 @@ push/fold tools or are clearly labelled:
 
 1. **Push/fold only.** No limping or small raises. This is accurate for short
    stacks (about ≤ 15 bb) and an increasingly rough simplification above that.
-2. **Equal stacks** for all players.
+2. **Equal stacks by default.** `--seat-stacks 10,10,10,10,10,30,10,5` (or "Different per seat"
+   in the web trainer) gives every seat its own stack. An all-in between two players is then
+   played for the **effective stack**, the smaller of the two, because nobody can win more than
+   they put in; the bigger stack keeps the rest. Only the payoffs change: the pot when q calls p
+   becomes 2·min(S_p, S_q) + dead money, so the same CFR+ code solves it. Example (8-max, BTN 30 bb,
+   BB 5 bb, others 10 bb): the SB shoves 71.6% instead of 58.4%, because it risks only 5 bb when
+   called, and the BB calls 61.8% instead of 37.3%, because it is getting a much better price.
+   The web trainer solves custom stacks in the browser with a JavaScript port of the same
+   algorithm (`cfrSolve` in web/index.html), which matches the Python solver to within 0.2
+   percentage points of range.
 3. **No overcalls** in multiway spots (§8). Real equilibria overcall with a
    few premium hands, which would need three-way equities.
 4. **No folded-card removal** (§8). [MONTE_CARLO.md §4](MONTE_CARLO.md#4-checking-the-solver-with-simulation-the-bunching-effect)
