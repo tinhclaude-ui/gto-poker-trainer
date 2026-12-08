@@ -114,6 +114,7 @@ select.light{background:var(--panel);color:var(--ink);border-color:var(--line)}
 .eqbar{height:10px;border-radius:5px;background:var(--line);overflow:hidden}
 .eqbar i{display:block;height:100%;background:var(--red)}
 .stats{max-width:1240px;margin:auto;padding:0 max(4vw,16px) 28px}
+.about p{max-width:820px;line-height:1.6}.about h3{margin:18px 0 4px;font-size:18px}
 .figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:10px;margin:8px 0 14px}
 .figs div{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
 .figs b{display:block;font:700 28px "Barlow Condensed",sans-serif}
@@ -241,6 +242,14 @@ td.n,th.n{text-align:right;white-space:nowrap}
     <p><button class="b-fold" id="b-reset">Reset history</button></p></div>
   </div>
   <p class="muted">Model: everyone has the same stack, players either fold or go all-in, at most one caller, cash-game chip EV. "Account for bunching" adjusts for the cards that folded players took, using a Monte Carlo estimate. Equities are Monte Carlo estimates (±0.16 percentage points). Your history is kept only in this browser.</p>
+</section>
+<section class="stats about" id="about">
+  <h2>About this project</h2>
+  <!-- Project description: edit freely. -->
+  <p>tinh's GTO/Push Fold Trainer is a poker simulation that deals short-stack No-Limit Hold'em hands at an 8-handed or heads-up cash-game table, where every player can only go all-in or fold. It computes the game-theory-optimal (GTO) strategy for every hand and seat, then grades each of your decisions by how much expected value (EV) it gains or loses against that strategy, so you can learn to play closer to unexploitable poker.</p>
+  <h3>How the strategy is computed: CFR+</h3>
+  <p>The GTO strategy is a Nash equilibrium: a set of strategies where no player can gain by changing theirs. It is found with CFR+ (Counterfactual Regret Minimization Plus), an algorithm that learns by playing against itself. On every round it asks, for each hand in each spot, "how much better would I have done by always shoving, or always folding, instead of what I did?" That gap is called regret. Each player then plays the actions with more accumulated regret more often, so the strategy keeps moving toward what would have worked better.</p>
+  <p>CFR+ (Tammelin, 2014) improves the original CFR (Zinkevich et al., 2007) in three ways: negative regrets are reset to zero so a bad action can recover quickly once it becomes good, players update one at a time, and later rounds count more in the final average. The average strategy converges to equilibrium. The trainer checks this by computing each player's best possible counter-strategy, and at every stack size none gains more than 0.0001 big blinds per hand. That number is called exploitability.</p>
 </section>
 <script>
 {
