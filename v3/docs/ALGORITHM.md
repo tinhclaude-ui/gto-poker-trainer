@@ -9,7 +9,7 @@ Bracketed numbers such as [3] refer to the [references](#references) at the end.
 
 Contents
 
-1. [The problem in one paragraph](#1-the-problem-in-one-paragraph)
+1. [What is this solver intended to help with?](What is this solver intended to help with?)
 2. [The game being solved](#2-the-game-being-solved)
 3. [Probability layer: hands, combos and equity](#3-probability-layer-hands-combos-and-equity)
 4. [Expected value of every action](#4-expected-value-of-every-action)
@@ -26,17 +26,17 @@ Contents
 
 ---
 
-## 1. The problem in one paragraph
+## 1. What is this solver intended to help with?
 
 When stacks are short (roughly 15 big blinds or fewer), good tournament
-players simplify No-Limit Hold'em to one decision before the flop: either
+players (and everyday-joes) simplify No-Limit Hold'em to one decision before the flop: either
 go all-in (**shove**, also called "jam" or "push") or fold. If someone has
 already shoved, the remaining players can only call or fold. This
 **push/fold** game is small enough to solve properly. For every seat at the
-table and every one of the 169 starting-hand types, the solver finds how often
+table and every one of the 169 starting-hand types, the solver analyzes how often
 to shove or call so that no opponent can profit by changing their own
-strategy. That is a **Nash equilibrium** [1, 2]. It also reports the EV of
-each action in big blinds, which is what lets the trainer judge decisions.
+strategy. This is a **Nash equilibrium** [1, 2]. The program also reports the EV of
+each action in big blinds, which is what lets the trainer judge and refine their decision-making.
 
 ## 2. The game being solved
 
