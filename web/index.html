@@ -93,7 +93,9 @@ button:disabled{opacity:.4;cursor:default}
 .math li{margin:3px 0}
 .grid{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:2px;margin-top:8px}
 .grid div{aspect-ratio:1;display:flex;align-items:center;justify-content:center;font:600 11px Inter,sans-serif;border-radius:3px;color:var(--ink);background:var(--line)}
-.grid div.me{outline:3px solid var(--red);outline-offset:-1px;z-index:1}
+/* your hand: red outline; filled blue when it is in the range */
+.grid div.me-in,.grid div.me-out{outline:3px solid var(--red);outline-offset:-1px;z-index:1}
+.grid div.me-in{background:var(--blue)!important;color:#fff!important}
 .custom{max-width:1240px;margin:16px auto 0;padding:16px max(4vw,16px);background:var(--panel);border:1px solid var(--line);border-radius:12px}
 .custom h2{margin:0 0 4px;font-size:22px}
 .seatstacks{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
@@ -143,6 +145,9 @@ select.light{background:var(--panel);color:var(--ink);border-color:var(--line)}
 #mc-figs{grid-template-columns:repeat(auto-fit,minmax(7em,1fr))}
 #mc-figs b{font-size:22px}
 .eqrows{display:grid;gap:8px}
+.eq-player{display:flex;gap:6px;align-items:end}.eq-player label{flex:1}
+.eq-player .eq-del{min-height:44px;padding:0 12px;font-size:18px;line-height:1}
+.eq-add{justify-self:start;min-height:40px;padding:0 16px;font-size:15px}
 .eqbar{height:10px;border-radius:5px;background:var(--line);overflow:hidden}
 .eqbar i{display:block;height:100%;background:var(--red)}
 .stats{max-width:1240px;margin:auto;padding:0 max(4vw,16px) 28px}
@@ -282,9 +287,8 @@ td.n,th.n{text-align:right;white-space:nowrap}
       <h2 style="font-size:22px">Equity calculator</h2>
       <p class="muted" style="margin-top:0">Hands (AhKh) or ranges (QQ+, AJs+, KQo, 77-55, any). Ties count as half.</p>
       <div class="eqrows">
-        <label for="eq-p1">Player 1<input id="eq-p1" value="AhKh" autocomplete="off"></label>
-        <label for="eq-p2">Player 2<input id="eq-p2" value="QQ+, AJs+" autocomplete="off"></label>
-        <label for="eq-p3">Player 3 (optional)<input id="eq-p3" value="" autocomplete="off"></label>
+        <div id="eq-players" class="eqrows"></div>
+        <button type="button" class="b-fold eq-add" id="eq-add">+ Add player</button>
         <label for="eq-board">Board (optional)<input id="eq-board" value="" placeholder="e.g. Th9h2c" autocomplete="off"></label>
       </div>
       <div class="labctl"><button class="b-shove" id="eq-run">Calculate</button><span class="muted">50,000 samples</span></div>
@@ -743,7 +747,7 @@ function render() {
   renderOpp();
   $("rangebox").innerHTML = `<h2 style="margin-top:14px;font-size:22px">${r.a.rangeLabel}</h2>${gridHTML(r.a.range, me)}
     <p class="muted" style="margin:6px 0 0">${notation(r.a.range)}</p>
-    <div class="legend"><span><i style="background:var(--red)"></i>always</span><span><i style="background:color-mix(in srgb,var(--red) 50%,var(--line))"></i>mixed</span><span><i style="background:var(--line)"></i>never</span><span>Outlined: your hand</span></div>`;
+    <div class="legend"><span><i style="background:var(--red)"></i>always</span><span><i style="background:color-mix(in srgb,var(--red) 50%,var(--line))"></i>mixed</span><span><i style="background:var(--line)"></i>never</span><span>Outlined: your hand</span><span><i style="background:var(--blue)"></i>your hand, in range</span></div>`;
 }
 
 /* Your decision vs the right one: EV of each action on a shared scale around 0 bb. */
@@ -776,7 +780,7 @@ function gridHTML(range, me, small) {
     const hi = 12 - Math.min(a, b), lo = 12 - Math.max(a, b);
     const name = a === b ? RANKS[hi] + RANKS[hi] : RANKS[hi] + RANKS[lo] + (a < b ? "s" : "o");
     const i = IDX[name], v = range[i];
-    g += `<div class="${i === me ? "me" : ""}" style="background:color-mix(in srgb, var(--red) ${Math.round(v * 100)}%, var(--line))${v > .5 ? ";color:#fff" : ""}" title="${name}: ${(100 * v).toFixed(0)}%">${small ? "" : name}</div>`;
+    g += `<div class="${i === me ? (v > 0 ? "me-in" : "me-out") : ""}" style="background:color-mix(in srgb, var(--red) ${Math.round(v * 100)}%, var(--line))${v > .5 ? ";color:#fff" : ""}" title="${name}: ${(100 * v).toFixed(0)}%">${small ? "" : name}</div>`;
   }
   return `<div class="grid${small ? " sm" : ""}">${g}</div>`;
 }
@@ -1030,7 +1034,7 @@ function parseRange(text) {
 function runEquity() {
   const out = $("eq-out");
   try {
-    const names = ["eq-p1", "eq-p2", "eq-p3"].map(id => $(id).value.trim()).filter(Boolean);
+    const names = [...document.querySelectorAll("#eq-players input")].map(el => el.value.trim()).filter(Boolean);
     if (names.length < 2) throw new Error("enter at least two players");
     const bt = $("eq-board").value.match(/[2-9TJQKA][cdhs]/gi) || [];
     const board = bt.map(t => RANKS.indexOf(t[0].toUpperCase()) * 4 + SUITS.indexOf(t[1].toLowerCase()));
@@ -1058,6 +1062,17 @@ $("mc-hero").innerHTML = Object.entries(PROFILES).map(([k, v]) => `<option value
 $("mc-vs").innerHTML = Object.entries(PROFILES).map(([k, v]) => `<option value="${k}" ${k === "station" ? "selected" : ""}>${v.name}</option>`).join("");
 $("mc-run").onclick = runSim;
 $("eq-run").onclick = runEquity;
+/* Equity calculator players: start with two, "+ Add player" adds Player 3, Player 4, ... up to 9. */
+const EQ_MAX = 9;
+function renderEqPlayers(values) {
+  $("eq-players").innerHTML = values.map((v, k) => `<div class="eq-player"><label for="eq-p${k + 1}">Player ${k + 1}<input id="eq-p${k + 1}" value="${v.replace(/[<>&"]/g, "")}" autocomplete="off" placeholder="Hand or range"></label>${k >= 2 ? `<button type="button" class="b-fold eq-del" data-k="${k}" aria-label="Remove player ${k + 1}">×</button>` : ""}</div>`).join("");
+  $("eq-add").hidden = values.length >= EQ_MAX;
+  document.querySelectorAll("#eq-players .eq-del").forEach(b => b.onclick = () => {
+    const vals = eqValues(); vals.splice(+b.dataset.k, 1); renderEqPlayers(vals); });
+}
+const eqValues = () => [...document.querySelectorAll("#eq-players input")].map(el => el.value);
+$("eq-add").onclick = () => { const vals = eqValues(); vals.push(""); renderEqPlayers(vals); $("eq-p" + vals.length).focus(); };
+renderEqPlayers(["AhKh", "QQ+, AJs+"]);
 
 function fillPositions() { if (IDX) fillScenarioSeats(); }
 $("b-shove").onclick = () => answer("shove");
