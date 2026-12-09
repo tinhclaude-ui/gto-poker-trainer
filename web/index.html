@@ -85,6 +85,7 @@ button:disabled{opacity:.4;cursor:default}
 .cmp-good .bar{background:var(--mint)}.cmp-bad .bar{background:var(--red)}.cmp-other .bar{background:#9aa9a0}
 .cmp-good .val{color:var(--mint)}.cmp-bad .val{color:var(--red)}
 .cmp p{margin:8px 0 0;font-size:14px}
+.gto-note{border-left:4px solid var(--felt);background:color-mix(in srgb,var(--felt) 7%,transparent);padding:10px 14px;border-radius:0 8px 8px 0}
 .math{margin:8px 0 0;padding-left:18px;font-size:15px}
 .math li{margin:3px 0}
 .grid{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:2px;margin-top:8px}
@@ -327,6 +328,8 @@ td.n,th.n{text-align:right;white-space:nowrap}
   <h3>How the strategy is computed: CFR+</h3>
   <p>The GTO strategy is a Nash equilibrium: a set of strategies where no player can gain by changing theirs. It is found with CFR+ (Counterfactual Regret Minimization Plus), an algorithm that learns by playing against itself. On every round it asks, for each hand in each spot, "how much better would I have done by always shoving, or always folding, instead of what I did?" That gap is called regret. Each player then plays the actions with more accumulated regret more often, so the strategy keeps moving toward what would have worked better.</p>
   <p>CFR+ (Tammelin, 2014) improves the original CFR (Zinkevich et al., 2007) in three ways: negative regrets are reset to zero so a bad action can recover quickly once it becomes good, players update one at a time, and later rounds count more in the final average. The average strategy converges to equilibrium. The trainer checks this by computing each player's best possible counter-strategy, and at every stack size none gains more than 0.0001 big blinds per hand. That number is called exploitability.</p>
+  <h3>A note on GTO</h3>
+  <p class="gto-note">It's important to note that while GTO is designed to make play un-exploitable, it does not deem die-hard followers as 'profitable' or 'winners.' Poker is a game that involves tendencies of opponents and being able to find advantages by playing those tendencies. This trainer is intended to train discipline in play, but does not account for in-game alterations. Have fun!</p>
 </section>
 <script>
 {
