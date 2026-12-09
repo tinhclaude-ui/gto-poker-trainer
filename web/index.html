@@ -27,8 +27,15 @@ h2{font-size:26px;line-height:1.1;margin:0 0 10px}
 .cfg{display:flex;flex-wrap:wrap;gap:10px}
 .cfg label{display:flex;flex-direction:column;font-size:13px;color:#bfe0cb;gap:2px}
 select{font:16px Inter,sans-serif;padding:8px 10px;border-radius:8px;border:1px solid #2f7a54;background:#0a3a25;color:#fff;min-height:44px}
-main{max-width:1240px;margin:auto;padding:20px max(4vw,16px);display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:24px}
-@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+main{max-width:1240px;margin:auto;padding:20px max(4vw,16px);display:grid;grid-template-columns:minmax(0,1fr);gap:20px}
+main>.play{width:100%;max-width:860px;margin:0 auto}
+main>.play .controls{justify-content:center}
+/* analysis sits under the table, laid out side by side */
+#feedback:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px 28px;align-items:start}
+#feedback>div:empty{display:none}
+#feedback h2{margin-top:0!important}
+#builder:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:12px 28px;align-items:start}
+.sound{background:none;border:1px solid #2f7a54;color:#fff;min-height:44px;padding:0 14px;font-size:14px;align-self:end}
 .tablewrap{position:relative;aspect-ratio:16/10;border-radius:50%/50%;background:radial-gradient(ellipse at 50% 40%,#1b7a4e,var(--felt) 55%,var(--felt2));border:14px solid var(--rail);box-shadow:inset 0 0 0 2px #00000040,0 10px 0 #00000022}
 .seat{position:absolute;transform:translate(-50%,-50%);text-align:center;width:92px}
 .seat .pos{display:inline-block;font:600 13px Inter,sans-serif;color:#fff;background:#00000055;border-radius:999px;padding:2px 9px}
@@ -153,6 +160,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
     <label for="cfg-ante">Ante<select id="cfg-ante"><option value="0">None</option><option value="0.125">12.5% of BB</option></select></label>
     <label for="cfg-bunch">Folded cards<select id="cfg-bunch"><option value="">Ignore (standard)</option><option value="b">Account for bunching</option></select></label>
     <label for="cfg-drill">Drill<select id="cfg-drill"><option value="">All spots</option><option value="open">Opens only</option><option value="call">Facing a shove</option><option value="leaks">My leaks</option></select></label>
+    <button type="button" class="sound" id="b-sound" aria-pressed="true">Sound: on</button>
   </div>
 </div></header>
 <section class="custom" id="custom" hidden>
@@ -167,7 +175,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
   <div class="bar" aria-hidden="true"><i id="cs-bar"></i></div>
 </section>
 <main>
-  <section>
+  <section class="play">
     <div class="tablewrap" id="table"><div class="centre"><div class="pot num" id="pot">Loading solver data…</div><div class="stk" id="stk"></div><div class="board" id="board"></div></div><div class="hero-cards" id="hero"></div></div>
     <div class="controls">
       <span class="prompt" id="prompt"></span>
@@ -184,12 +192,15 @@ td.n,th.n{text-align:right;white-space:nowrap}
       <button type="button" role="tab" id="tab-sc" aria-selected="false" aria-controls="builder">Scenario builder</button>
     </div>
     <div id="feedback" role="tabpanel" aria-labelledby="tab-fb">
-      <p class="verdict" id="verdict">Your move</p>
-      <div id="detail" class="muted">Decide, then see the EV of both actions, the probability math behind them and the full GTO range for this spot.</div>
+      <div class="fb-main">
+        <p class="verdict" id="verdict">Your move</p>
+        <div id="detail" class="muted">Decide, then see the EV of both actions, the probability math behind them and the full GTO range for this spot.</div>
+      </div>
       <div id="rangebox"></div>
       <div id="oppbox"></div>
     </div>
     <div class="builder" id="builder" role="tabpanel" aria-labelledby="tab-sc" hidden>
+      <div>
       <p style="margin:0"><b>Current scenario:</b> <span class="muted" id="sc-summary">Random hands</span></p>
       <p class="muted" style="margin:6px 0 10px">Pick a seat, a hand and a spot, or leave any of them on Random. Every "Next hand" deals a new scenario that matches, and GTO judges your decision.</p>
       <div class="scrow">
@@ -199,14 +210,17 @@ td.n,th.n{text-align:right;white-space:nowrap}
         <label for="sc-vs">Shover<select id="sc-vs" class="light"><option value="">Any</option></select></label>
       </div>
       <div class="picker" id="sc-picker" aria-label="Pick two cards"></div>
+      </div>
+      <div>
       <div class="scrow" style="margin-top:10px">
         <button class="b-shove" id="sc-play" type="button">Play this scenario</button>
         <button class="b-fold" id="sc-random" type="button">Randomize all</button>
         <span class="muted" id="sc-msg" role="status"></span>
       </div>
-      <p id="sc-score" class="muted" style="margin:10px 0 0"></p>
+      <p id="sc-score" class="muted" style="margin:0"></p>
       <h3 style="margin:16px 0 6px;font-size:17px">Replay a past hand</h3>
       <div id="sc-replays" class="muted">Hands you play show up here. Replay one to try the same cards and spot again.</div>
+      </div>
     </div>
   </section>
 </main>
@@ -624,7 +638,33 @@ function answer(choice) {
   history.push({ t: Date.now(), cfg: cfgKey(), pos: P[st.hero], hand: CLASSES[st.cls[st.hero]], spot: st.spot,
                  vs: st.spot === "call" ? P[st.opener] : null, action, loss, res, resEv, sc: $("sc-summary").textContent, ok: g === "Correct" || g.startsWith("Acceptable") });
   save(); render(); renderStats(); saveReplay(st, st.result); renderScore(); showTab("fb");
+  playSound(gcls, g);
 }
+
+/* ---- sound effects (synthesised with Web Audio, no files) ---- */
+const SOUND_KEY = "gto-trainer-sound-v1";
+let soundOn = localStorage.getItem(SOUND_KEY) !== "off", actx = null;
+function tone(freq, start, dur, type = "sine", vol = 0.18) {
+  const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime + start;
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.015);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(actx.destination); o.start(t); o.stop(t + dur + 0.02);
+  return o;
+}
+function playSound(gcls, grade) {
+  if (!soundOn) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === "suspended") actx.resume();
+    if (gcls === "v-good") { tone(659, 0, 0.18); tone(988, 0.09, 0.3); }            // bright two-note chime
+    else if (grade === "Blunder") { const o = tone(220, 0, 0.5, "sawtooth", 0.12);  // falling buzz
+      o.frequency.exponentialRampToValueAtTime(90, actx.currentTime + 0.5); }
+    else if (gcls === "v-bad") tone(196, 0, 0.3, "triangle", 0.2);                   // low thud for a mistake
+    else tone(523, 0, 0.16, "triangle", 0.12);                                          // soft tick: small mistake or mixed
+  } catch (e) { /* audio not available */ }
+}
+function renderSound() { $("b-sound").textContent = "Sound: " + (soundOn ? "on" : "off"); $("b-sound").setAttribute("aria-pressed", soundOn); }
 
 /* ---- rendering ---- */
 const cardHTML = (c, sm) => { const r = RANKS[c >> 2], s = SUITS[c & 3], col = s === "h" ? "red-s" : s === "d" ? "blue-s" : s === "c" ? "green-s" : "";
@@ -1110,6 +1150,8 @@ $("b-reset").onclick = () => { history = []; save(); renderStats(); };
   fillPositions(); fillScenarioSeats(); fillQuizSpots(); renderQuiz(false); newHand(); });
 $("cfg-stack").oninput = () => { $("stack-val").textContent = $("cfg-stack").value; };
 $("cfg-drill").onchange = newHand;
+$("b-sound").onclick = () => { soundOn = !soundOn; localStorage.setItem(SOUND_KEY, soundOn ? "on" : "off"); renderSound(); if (soundOn) playSound("v-good", "Correct"); };
+renderSound();
 document.addEventListener("keydown", e => { if (["SELECT", "INPUT", "TEXTAREA"].includes(e.target.tagName) || !state) return;
   const k = e.key.toLowerCase(); if (k === "s" || k === "c") answer("shove"); else if (k === "f") answer("fold"); else if (k === "n" || (k === "enter" && state.done)) newHand(); else if (k === "r" && state.done && state.snap) replayState(state.snap); });
 
