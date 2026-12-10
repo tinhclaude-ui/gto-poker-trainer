@@ -12,6 +12,7 @@ grouped by subject. Bracketed numbers refer to the references in ALGORITHM.md.
 | **Small blind (SB)** | Forced bet of half a big blind, posted by the player left of the button. |
 | **Ante** | Small forced bet posted by every player (common in tournaments). Optional here (`--ante`). |
 | **Dead money** | Chips already in the pot from blinds and antes that belong to no live hand. What a shove wins when everyone folds. |
+| **Effective stack** | The smaller of two players' stacks: the most either can win from the other in an all-in. The bigger stack keeps the excess. |
 | **Position / seat names** | Order of action before the flop at 8-handed: UTG ("under the gun", first to act), UTG+1, LJ (lojack), HJ (hijack), CO (cutoff), BTN (button, dealer), SB, BB. Later position = more information and fewer players left to act. |
 | **Heads-up (HU)** | Two players. Pre-flop the SB is also the button and acts first. |
 | **Effective stack** | The smaller of the stacks involved, which is the most that can be won or lost. Here all stacks are equal. |

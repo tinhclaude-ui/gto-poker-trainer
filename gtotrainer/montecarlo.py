@@ -315,7 +315,7 @@ def verify_spot(cfg, position: str, hand: str, vs: str | None = None, samples: i
     P = cfg.positions
     hero = P.index(position)
     cls = CLASS_INDEX[hand]
-    sol = solve(cfg.players, cfg.stack, cfg.ante, bunching=cfg.bunching, payouts=cfg.payouts)
+    sol = solve(cfg.players, cfg.stack, cfg.ante, bunching=cfg.bunching, payouts=cfg.payouts, stacks=cfg.stacks)
     if vs is None:
         sg = sol.subgames[hero]
         solver_ev, fold_ev, action = float(sg.ev_shove[cls]), float(sg.ev_fold), "shove"

@@ -96,6 +96,13 @@ button:disabled{opacity:.4;cursor:default}
 /* your hand: red outline; filled blue when it is in the range */
 .grid div.me-in,.grid div.me-out{outline:3px solid var(--red);outline-offset:-1px;z-index:1}
 .grid div.me-in{background:var(--blue)!important;color:#fff!important}
+.custom{max-width:1240px;margin:16px auto 0;padding:16px max(4vw,16px);background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.custom h2{margin:0 0 4px;font-size:22px}
+.seatstacks{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
+.seatstacks label{display:flex;flex-direction:column;font-size:13px;gap:2px}
+.seatstacks input{width:86px;font:16px Inter,sans-serif;padding:8px;border-radius:8px;border:1px solid var(--line);min-height:44px}
+.bar{height:6px;background:var(--line);border-radius:3px;margin-top:10px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--red);transition:width .2s}
+.seat .sstk{display:block;font:600 11px Inter,sans-serif;color:#f2c94c}
 .tabs{display:flex;gap:4px;border-bottom:2px solid var(--line);margin:-4px 0 14px}
 .tabs button{background:none;border:0;border-bottom:3px solid transparent;margin-bottom:-2px;border-radius:0;padding:0 14px;min-height:44px;color:var(--ink);opacity:.65}
 .tabs button[aria-selected="true"]{border-bottom-color:var(--red);opacity:1}
@@ -169,13 +176,25 @@ td.n,th.n{text-align:right;white-space:nowrap}
   <p>Play all-in-or-fold hands against bots that use the CFR+ equilibrium. Every decision is graded by its expected value in big blinds (bb).</p></div>
   <div class="cfg">
     <label for="cfg-players">Table<select id="cfg-players"><option value="8">8-handed</option><option value="2">Heads-up</option></select></label>
-    <label for="cfg-stack">Stacks: <b id="stack-val">10</b> bb<input type="range" id="cfg-stack" min="3" max="25" step="1" value="10"></label>
+    <label for="cfg-smode">Stack sizes<select id="cfg-smode"><option value="">Same for everyone</option><option value="custom">Different per seat</option></select></label>
+    <label for="cfg-stack" id="stack-label">Stacks: <b id="stack-val">10</b> bb<input type="range" id="cfg-stack" min="3" max="25" step="1" value="10"></label>
     <label for="cfg-ante">Ante<select id="cfg-ante"><option value="0">None</option><option value="0.125">12.5% of BB</option></select></label>
     <label for="cfg-bunch">Folded cards<select id="cfg-bunch"><option value="">Ignore (standard)</option><option value="b">Account for bunching</option></select></label>
     <label for="cfg-drill">Drill<select id="cfg-drill"><option value="">All spots</option><option value="open">Opens only</option><option value="call">Facing a shove</option><option value="leaks">My leaks</option></select></label>
     <button type="button" class="sound" id="b-sound" aria-pressed="true">Sound: on</button>
   </div>
 </div></header>
+<section class="custom" id="custom" hidden>
+  <h2>Different stack per seat</h2>
+  <p class="muted">Set each seat's stack in big blinds, then solve. Your browser runs the same CFR+ algorithm as the Python solver (about 5–10 seconds for 8 players). An all-in is played for the effective stack: the smaller of the two stacks, because nobody can win more than they put in.</p>
+  <div class="seatstacks" id="seatstacks"></div>
+  <div class="scrow" style="margin-top:10px">
+    <button class="b-shove" id="cs-solve" type="button">Solve these stacks</button>
+    <button class="b-fold" id="cs-random" type="button">Random stacks</button>
+    <span class="muted" id="cs-msg" role="status"></span>
+  </div>
+  <div class="bar" aria-hidden="true"><i id="cs-bar"></i></div>
+</section>
 <main>
   <section class="play">
     <div class="tablewrap" id="table"><div class="centre"><div class="pot num" id="pot">Loading solver data…</div><div class="stk" id="stk"></div><div class="board" id="board"></div></div><div class="hero-cards" id="hero"></div></div>
@@ -347,53 +366,35 @@ function evaluate(cards) {
 let state = null, history = [];
 try { history = JSON.parse(localStorage.getItem("gto-trainer-history-v1") || "[]"); } catch (e) { history = []; }
 const save = () => { try { localStorage.setItem("gto-trainer-history-v1", JSON.stringify(history)); } catch (e) {} };
-const cfgKey = () => `${$("cfg-players").value}max_${$("cfg-stack").value}` + ($("cfg-ante").value !== "0" ? `_a${$("cfg-ante").value}` : "")
+const cfgKey = () => $("cfg-smode").value === "custom" && SOL.custom && SOL.custom.players === +$("cfg-players").value ? "custom" : `${$("cfg-players").value}max_${$("cfg-stack").value}` + ($("cfg-ante").value !== "0" ? `_a${$("cfg-ante").value}` : "")
   + ($("cfg-players").value === "2" ? "" : $("cfg-bunch").value ? "_b" : "");
 const sol = () => SOL[cfgKey()];
 // Solutions are one file per table size and stack (web/solutions/8max_10.json), fetched the first time they are needed.
+// "Different per seat" stacks are solved in the browser (see cfrSolve) and stored as SOL.custom.
 async function ensureSol() {
   const k = cfgKey();
+  if (k === "custom") { if (!SOL.custom) throw new Error("solve first"); return SOL.custom; }
   if (!SOL[k]) Object.assign(SOL, await fetch(`solutions/${k.match(/^\d+max_\d+/)[0]}.json`).then(r => { if (!r.ok) throw new Error(k); return r.json(); }));
   return SOL[k];
 }
-// Independent Chip Model (Malmuth-Harville): share of the prize pool for each stack.
-function icmEq(stacks, pay) {
-  const n = stacks.length, eq = new Array(n).fill(0), P = pay.concat(new Array(Math.max(0, n - pay.length)).fill(0));
-  const alive = [], dead = [];
-  stacks.forEach((x, i) => (x > 0 ? alive : dead).push(i));
-  if (dead.length) { let sh = 0; for (let k = alive.length; k < n; k++) sh += P[k]; for (const i of dead) eq[i] = sh / dead.length; }
-  const rec = (idx, places, prob) => {
-    if (!places.length || !idx.length || !places.some(x => x > 0)) return;
-    const tot = idx.reduce((a, i) => a + stacks[i], 0);
-    for (const k of idx) { const pk = prob * stacks[k] / tot; eq[k] += pk * places[0]; rec(idx.filter(x => x !== k), places.slice(1), pk); }
-  };
-  rec(alive, P.slice(0, alive.length), 1);
-  return eq;
-}
-// Payoff (bb) of final stacks: chips, or ICM bb-equivalents (prize share x total chips - starting stack).
-const util = (s, stacks) => {
-  if (!s.payouts || !s.payouts.length) return stacks.map(x => x - s.stack);
-  const tot = stacks.reduce((a, b) => a + b, 0), ps = s.payouts.reduce((a, b) => a + b, 0);
-  return icmEq(stacks, s.payouts).map(x => x / ps * tot - s.stack);
-};
-// Payoffs for every seat when opener o beats / loses to caller c.
+// Stacks: every seat may have its own stack. An all-in is played for the effective stack (the shorter one).
+const stk = (s, p) => s.stacks ? s.stacks[p] : s.stack;
+const effStack = (s, a, b) => Math.min(stk(s, a), stk(s, b));
+const potFor = (s, o, c) => { const post = posted(s), D = post.reduce((x, y) => x + y, 0); return 2 * effStack(s, o, c) + D - post[o] - post[c]; };
+// Payoffs (net bb) for every seat when opener o beats / loses to caller c.
 function showdownVals(s, o, c) {
-  const post = posted(s), D = post.reduce((a, b) => a + b, 0), S = s.stack, pot = 2 * S + D - post[o] - post[c];
-  const win = post.map(x => S - x), lose = win.slice();
-  win[o] = pot; win[c] = 0; lose[o] = 0; lose[c] = pot;
-  return [util(s, win), util(s, lose)];
+  const post = posted(s), e = effStack(s, o, c), pot = potFor(s, o, c);
+  const win = post.map(x => -x), lose = win.slice();
+  win[o] = pot - e; win[c] = -e; lose[o] = -e; lose[c] = pot - e;
+  return [win, lose];
 }
-// Score a finished hand: [realised, all-in-adjusted] payoffs per seat. sh = opener's share of the pot, e = equity.
+// Score a finished hand: [realised, all-in-adjusted] net bb per seat. sh = opener's share of the pot, e = equity.
 function scoreHand(s, post, D, o, c, sh, e) {
-  const S = s.stack, net = post.map(x => -x);
-  if (o === null) net[s.players - 1] += D;
-  else if (c === null) net[o] += D;
-  else { const pot = 2 * S + D - post[o] - post[c];
-    net[o] = -S + sh * pot; net[c] = -S + (1 - sh) * pot;
-    if (s.payouts && s.payouts.length) { const [uw, ul] = showdownVals(s, o, c);
-      return [util(s, net.map(x => x + S)), uw.map((x, k) => e * x + (1 - e) * ul[k])]; }
-    const adj = net.slice(); adj[o] = -S + e * pot; adj[c] = -S + (1 - e) * pot; return [net, adj]; }
-  return s.payouts && s.payouts.length ? (x => [x, x])(util(s, net.map(x => x + S))) : [net, net];
+  const net = post.map(x => -x);
+  if (o === null) { net[s.players - 1] += D; return [net, net]; }
+  if (c === null) { net[o] += D; return [net, net]; }
+  const [w, l] = showdownVals(s, o, c);
+  return [w.map((x, k) => sh * x + (1 - sh) * l[k]), w.map((x, k) => e * x + (1 - e) * l[k])];
 }
 const posted = s => { const p = new Array(s.players).fill(s.ante); p[s.players - 2] += 0.5; p[s.players - 1] += 1; return p; };
 const shuffle = () => { const d = [...Array(52).keys()]; for (let i = 51; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; } return d; };
@@ -577,32 +578,26 @@ $("sc-replays").onclick = async e => {
 };
 
 function analyse(s, st) {
-  const P = s.positions, i = st.cls[st.hero], n = 169, S = s.stack, post = posted(s), D = post.reduce((a, b) => a + b, 0);
+  const P = s.positions, i = st.cls[st.hero], n = 169, S = stk(s, st.hero), post = posted(s), D = post.reduce((a, b) => a + b, 0);
   const pct = x => (100 * x).toFixed(1) + "%", f2 = x => (x >= 0 ? "+" : "−") + Math.abs(x).toFixed(2);
   const lines = [];
   if (st.spot === "open") {
     const sg = s.subgames[P[st.hero]];
     let through = 1;
-    const icm = s.payouts && s.payouts.length;
-    if (icm) lines.push(`Tournament payouts ${s.payouts.map(x => +(100 * x).toFixed(1)).join("/")}% (ICM): values are prize money in bb-equivalents, so busting costs more than doubling up gains. EV(fold) = ${f2(sg.ev_fold + 0)} bb.`);
-    else lines.push(`Folding gives up only what you have posted: EV(fold) = ${f2(sg.ev_fold + 0)} bb.`);
+    lines.push(`Folding gives up only what you have posted: EV(fold) = ${f2(sg.ev_fold + 0)} bb.`);
     const parts = [];
     for (const qn of Object.keys(sg.callers)) {
       const c = sg.callers[qn].call, q = P.indexOf(qn);
       let pc = 0, pe = 0;
       for (let j = 0; j < n; j++) { const w = W[i * n + j] / WROW[i] * c[j]; pc += w; pe += w * EQ[i][j]; }
-      if (pc > 0) parts.push([qn, through * pc, pe / pc, 2 * S + D - post[st.hero] - post[q], rangePct(c)]);
+      if (pc > 0) parts.push([qn, through * pc, pe / pc, potFor(s, st.hero, q), rangePct(c), effStack(s, st.hero, q)]);
       through *= 1 - pc;
     }
     lines.push(`If you shove, everyone folds ${pct(through)} of the time and you pick up ${(D - post[st.hero]).toFixed(2)} bb.`);
     const be = (S - post[st.hero]) / (S + D - post[st.hero]);
-    if (!icm) lines.push(`A pure bluff breaks even if everyone folds ${pct(be)} of the time (risk ÷ (risk + reward)). ${through >= be ? "Fold equity alone covers it here." : "Fold equity alone falls short, so your equity when called has to make up the rest."}`);
-    for (const [qn, p, eq, pot, rp] of parts) if (p >= 0.005) {
-      const head = `${qn} calls ${pct(p)} of the time (range ${rp.toFixed(1)}%). Your equity vs that range is ${pct(eq)}, so when called: `;
-      if (icm) { const [uw, ul] = showdownVals(s, st.hero, P.indexOf(qn)), w = uw[st.hero], l = ul[st.hero];
-        lines.push(head + `${eq.toFixed(3)} × (${f2(w)}) + ${(1 - eq).toFixed(3)} × (${f2(l)}) = ${f2(eq * w + (1 - eq) * l)} bb (ICM value of doubling up and of busting).`); }
-      else lines.push(head + `${eq.toFixed(3)} × ${pot.toFixed(1)} − ${S} = ${f2(eq * pot - S)} bb.`);
-    }
+    lines.push(`A pure bluff breaks even if everyone folds ${pct(be)} of the time (risk ÷ (risk + reward)). ${through >= be ? "Fold equity alone covers it here." : "Fold equity alone falls short, so your equity when called has to make up the rest."}`);
+    for (const [qn, p, eq, pot, rp, e] of parts) if (p >= 0.005)
+      lines.push(`${qn} calls ${pct(p)} of the time (range ${rp.toFixed(1)}%). Your equity vs that range is ${pct(eq)}, so when called: ${eq.toFixed(3)} × ${pot.toFixed(1)} − ${e} = ${f2(eq * pot - e)} bb${e < S ? ` (${qn} covers only ${e} bb of your stack)` : ""}.`);
     lines.push(`EV(shove) = Σ probability × payoff = ${f2(sg.ev_shove[i])} bb.`);
     if (cfgKey().endsWith("_b")) lines.push("Bunching mode: the EVs and ranges account for the cards folded players took. The breakdown above uses a fresh deck, so its numbers differ slightly.");
     return { ev: { shove: sg.ev_shove[i], fold: sg.ev_fold + 0 }, gto: { shove: sg.shove[i], fold: 1 - sg.shove[i] }, lines,
@@ -615,18 +610,11 @@ function analyse(s, st) {
     const c = sg.callers[qn].call;
     for (let a = 0; a < n; a++) { let pc = 0; for (let j = 0; j < n; j++) pc += W[a * n + j] / WROW[a] * c[j]; reach[a] *= 1 - pc; } }
   let ws = 0, we = 0; for (let a = 0; a < n; a++) { const w = reach[a] * W[a * n + i]; ws += w; we += w * (1 - EQ[a][i]); }
-  const eq = we / ws, pot = 2 * S + D - post[o] - post[st.hero], risk = S - post[st.hero];
-  lines.push(`${P[o]} shoves a ${rangePct(sg.shove).toFixed(1)}% range at equilibrium.`);
+  const e = effStack(s, o, st.hero), eq = we / ws, pot = potFor(s, o, st.hero), risk = e - post[st.hero];
+  lines.push(`${P[o]} shoves a ${rangePct(sg.shove).toFixed(1)}% range at equilibrium.${s.stacks ? ` ${P[o]} has ${stk(s, o)} bb and you have ${S} bb, so the all-in is for ${e} bb.` : ""}`);
   lines.push(`Pot odds: you call ${risk.toFixed(2)} bb more to win a ${pot.toFixed(2)} bb pot, so you need ${risk.toFixed(2)} ÷ ${pot.toFixed(2)} = ${pct(risk / pot)} equity.`);
-  if (s.payouts && s.payouts.length) {
-    const [uw, ul] = showdownVals(s, o, st.hero), w = ul[st.hero], l = uw[st.hero], fv = cq.ev_fold, need = (fv - l) / (w - l);
-    lines.push(`Tournament payouts ${s.payouts.map(x => +(100 * x).toFixed(1)).join("/")}% (ICM): doubling up is worth ${f2(w)} bb and busting ${f2(l)} bb, so you need (EV(fold) − EV(bust)) ÷ (EV(double) − EV(bust)) = (${f2(fv)} − (${f2(l)})) ÷ (${f2(w)} − (${f2(l)})) = ${pct(need)} equity. The extra ${(100 * (need - risk / pot)).toFixed(1)} points over pot odds is the ICM risk premium.`);
-    lines.push(`Your equity vs that range (blockers included) is ${pct(eq)}: ${eq >= need ? "enough" : "not enough"}.`);
-    lines.push(`EV(call) = ${eq.toFixed(3)} × (${f2(w)}) + ${(1 - eq).toFixed(3)} × (${f2(l)}) = ${f2(cq.ev_call[i])} bb; EV(fold) = ${f2(fv)} bb.`);
-  } else {
     lines.push(`Your equity vs that range (blockers included) is ${pct(eq)}: ${eq >= risk / pot ? "enough" : "not enough"}.`);
-    lines.push(`EV(call) = ${eq.toFixed(3)} × ${pot.toFixed(2)} − ${S} = ${f2(cq.ev_call[i])} bb; EV(fold) = ${f2(cq.ev_fold)} bb.`);
-  }
+    lines.push(`EV(call) = ${eq.toFixed(3)} × ${pot.toFixed(2)} − ${e} = ${f2(cq.ev_call[i])} bb; EV(fold) = ${f2(cq.ev_fold)} bb.`);
   if (cfgKey().endsWith("_b")) lines.push("Bunching mode: the EVs account for the cards folded players took. The equity above uses a fresh deck, so the formula is approximate.");
   return { ev: { call: cq.ev_call[i], fold: cq.ev_fold }, gto: { call: cq.call[i], fold: 1 - cq.call[i] }, lines,
            range: cq.call, rangeLabel: `${P[st.hero]} calling range vs ${P[o]} shove: ${rangePct(cq.call).toFixed(1)}% of hands` };
@@ -720,26 +708,26 @@ function render() {
     const act = st.actions[p], label = act === "shove" ? "All-in" : act === "call" ? "Call" : act === "fold" ? "Fold" : (p === st.hero && !st.done ? "To act" : "");
     const showdown = st.done && st.board && (p === st.opener || p === st.caller);
     const cards = p === st.hero ? "" : `<div class="mini">${showdown ? st.hole[p].map(miniFace).join("") : (act === "fold" ? "" : "<span></span><span></span>")}</div>`;
-    el.innerHTML = `<span class="pos">${P[p]}</span><span class="act ${act || ""}">${label}</span>${cards}`;
+    el.innerHTML = `<span class="pos">${P[p]}</span>${s.stacks ? `<span class="sstk">${s.stacks[p]} bb</span>` : ""}<span class="act ${act || ""}">${label}</span>${cards}`;
     tw.appendChild(el);
   }
   const heroAct = st.actions[st.hero];
   $("hero").innerHTML = `<div class="hc">${st.hole[st.hero].slice().sort((a, b) => b - a).map(c => cardHTML(c)).join("")}</div>
-    <span class="pos you">You · ${P[st.hero]}${heroAct ? ` · ${heroAct === "shove" ? "All-in" : heroAct === "call" ? "Call" : "Fold"}` : ""}</span>`;
+    <span class="pos you">You · ${P[st.hero]}${s.stacks ? ` · ${s.stacks[st.hero]} bb` : ""}${heroAct ? ` · ${heroAct === "shove" ? "All-in" : heroAct === "call" ? "Call" : "Fold"}` : ""}</span>`;
   const post = posted(s); let pot = post.reduce((a, b) => a + b, 0);
-  if (st.opener !== null) pot += s.stack - post[st.opener];
-  if (st.caller !== null) pot += s.stack - post[st.caller];
+  if (st.opener !== null) pot += (st.caller !== null ? effStack(s, st.opener, st.caller) : stk(s, st.opener)) - post[st.opener];
+  if (st.caller !== null) pot += effStack(s, st.opener, st.caller) - post[st.caller];
   $("pot").textContent = `Pot ${pot.toFixed(1)} bb`;
-  $("stk").textContent = `All stacks ${s.stack} bb${s.ante ? `, ante ${s.ante} bb` : ""}`;
+  $("stk").textContent = (s.stacks ? "Custom stacks" : `All stacks ${s.stack} bb`) + (s.ante ? `, ante ${s.ante} bb` : "");
   $("board").innerHTML = st.board ? st.board.map(c => cardHTML(c, true)).join("") : "";
-  const facing = st.spot === "call" ? `${P[st.opener]} is all-in for ${s.stack} bb. Call or fold?` : `Folded to you in ${P[st.hero]}. Shove or fold?`;
+  const facing = st.spot === "call" ? `${P[st.opener]} is all-in for ${stk(s, st.opener)} bb. Call or fold?` : `Folded to you in ${P[st.hero]}. Shove or fold?`;
   $("prompt").textContent = st.done ? "" : `${CLASSES[st.cls[st.hero]]}: ${facing}`;
   $("b-shove").textContent = st.spot === "call" ? "Call" : "Shove";
   $("b-shove").disabled = $("b-fold").disabled = st.done; $("b-next").disabled = !st.done; $("b-replay").disabled = !st.done || !st.snap;
   if (!st.done) { $("verdict").textContent = "Your move"; $("verdict").className = "verdict"; const post = posted(s), behind = n - 1 - st.hero, D = post.reduce((a, b) => a + b, 0);
     const tips = st.spot === "call"
       ? [`${P[st.opener]} shoved with ${n - 1 - st.opener} player${n - 1 - st.opener > 1 ? "s" : ""} left behind it. The more players behind a shover, the tighter its range.`,
-         `Pot odds: you would put in ${(s.stack - post[st.hero]).toFixed(2)} bb to win a pot of ${(2 * s.stack + D - post[st.opener] - post[st.hero]).toFixed(2)} bb.`,
+         `Pot odds: you would put in ${(effStack(s, st.opener, st.hero) - post[st.hero]).toFixed(2)} bb to win a pot of ${potFor(s, st.opener, st.hero).toFixed(2)} bb.`,
          `Ask yourself: is your hand's equity against that range above the price? ${behind ? `${behind} player${behind > 1 ? "s" : ""} still to act behind you.` : "You are last to act."}`]
       : [`${behind} player${behind > 1 ? "s" : ""} left to act behind you, each of whom can wake up with a calling hand.`,
          `Shoving wins ${(D - post[st.hero]).toFixed(2)} bb of blinds${s.ante ? " and antes" : ""} when everyone folds (fold equity).`,
@@ -1089,6 +1077,111 @@ renderEqPlayers(["AhKh", "QQ+, AJs+"]);
 function fillPositions() { if (IDX) fillScenarioSeats(); }
 $("b-shove").onclick = () => answer("shove");
 $("b-fold").onclick = () => answer("fold");
+/* ---- in-browser CFR+ for custom stacks ---- */
+// CFR+ push/fold solver (same algorithm as gtotrainer/solver.py), run in a Web Worker.
+function cfrSolve(job, progress) {
+  const { players, stacks, ante, iterations, E, W, PRIOR, SIZE, positions } = job, n = 169;
+  const post = new Array(players).fill(ante); post[players - 2] += 0.5; post[players - 1] += 1;
+  const D = post.reduce((a, b) => a + b, 0);
+  const Wn = new Float64Array(n * n);
+  for (let i = 0; i < n; i++) { let r = 0; for (let j = 0; j < n; j++) r += W[i * n + j]; for (let j = 0; j < n; j++) Wn[i * n + j] = W[i * n + j] / r; }
+  const rm = (Rf, Rs, out) => { for (let i = 0; i < n; i++) { const a = Rf[i] > 0 ? Rf[i] : 0, b = Rs[i] > 0 ? Rs[i] : 0; out[i] = a + b > 0 ? b / (a + b) : 0.5; } };
+  const mv = (M, x, out) => { for (let i = 0; i < n; i++) { let t = 0; const o = i * n; for (let j = 0; j < n; j++) t += M[o + j] * x[j]; out[i] = t; } };
+  const vm = (x, M, out) => { out.fill(0); for (let i = 0; i < n; i++) { const xi = x[i]; if (!xi) continue; const o = i * n; for (let j = 0; j < n; j++) out[j] += xi * M[o + j]; } };
+  const result = { players, stack: Math.max(...stacks), stacks, ante, positions, subgames: {}, exploitability: 0 };
+  const totalWork = (players - 1) * iterations; let done = 0;
+  for (let p = 0; p < players - 1; p++) {
+    const callers = []; for (let q = p + 1; q < players; q++) callers.push(q);
+    const Mo = {}, Mc = {};
+    for (const q of callers) {
+      const e = Math.min(stacks[p], stacks[q]), pot = 2 * e + D - post[p] - post[q];
+      Mo[q] = new Float64Array(n * n); Mc[q] = new Float64Array(n * n);
+      for (let k = 0; k < n * n; k++) { const eq = E[k];
+        Mo[q][k] = Wn[k] * (eq * (pot - e) - (1 - eq) * e);
+        Mc[q][k] = W[k] * (-eq * e + (1 - eq) * (pot - e)); }
+    }
+    const foldWin = D - post[p], evF = -post[p];
+    const Rf = new Float64Array(n), Rs = new Float64Array(n), s = new Float64Array(n).fill(0.5), avgS = new Float64Array(n);
+    const Cf = {}, Cs = {}, c = {}, avgC = {}, pc = {};
+    for (const q of callers) { Cf[q] = new Float64Array(n); Cs[q] = new Float64Array(n); c[q] = new Float64Array(n).fill(0.5); avgC[q] = new Float64Array(n); pc[q] = new Float64Array(n); }
+    const tmp = new Float64Array(n), evSh = new Float64Array(n), through = new Float64Array(n), r = new Float64Array(n), vc = new Float64Array(n), vf = new Float64Array(n);
+    const openerValues = () => {
+      evSh.fill(0); through.fill(1);
+      for (const q of callers) { mv(Mo[q], c[q], tmp); mv(Wn, c[q], pc[q]);
+        for (let i = 0; i < n; i++) { evSh[i] += through[i] * tmp[i]; through[i] *= 1 - pc[q][i]; } }
+      for (let i = 0; i < n; i++) evSh[i] += through[i] * foldWin;
+    };
+    const callerValues = q => { vm(r, Mc[q], vc); vm(r, W, vf); for (let j = 0; j < n; j++) vf[j] *= -post[q]; };
+    let wsum = 0;
+    for (let t = 1; t <= iterations; t++) {
+      rm(Rf, Rs, s); openerValues();
+      for (let i = 0; i < n; i++) { const v = s[i] * evSh[i] + (1 - s[i]) * evF; Rf[i] = Math.max(Rf[i] + evF - v, 0); Rs[i] = Math.max(Rs[i] + evSh[i] - v, 0); }
+      rm(Rf, Rs, s);
+      for (let i = 0; i < n; i++) r[i] = s[i] * PRIOR[i] / SIZE[i];
+      for (const q of callers) {
+        rm(Cf[q], Cs[q], c[q]); callerValues(q);
+        for (let j = 0; j < n; j++) { const v = c[q][j] * vc[j] + (1 - c[q][j]) * vf[j]; Cf[q][j] = Math.max(Cf[q][j] + vf[j] - v, 0); Cs[q][j] = Math.max(Cs[q][j] + vc[j] - v, 0); }
+        rm(Cf[q], Cs[q], c[q]); mv(Wn, c[q], pc[q]);
+        for (let i = 0; i < n; i++) r[i] *= 1 - pc[q][i];
+      }
+      for (let i = 0; i < n; i++) avgS[i] += t * s[i];
+      for (const q of callers) for (let j = 0; j < n; j++) avgC[q][j] += t * c[q][j];
+      wsum += t;
+      if (++done % 50 === 0 && progress) progress(done / totalWork);
+    }
+    // package the average strategy with its EVs and exploitability
+    for (let i = 0; i < n; i++) s[i] = avgS[i] / wsum;
+    for (const q of callers) for (let j = 0; j < n; j++) c[q][j] = avgC[q][j] / wsum;
+    openerValues();
+    let expl = 0; for (let i = 0; i < n; i++) expl += PRIOR[i] * (Math.max(evSh[i], evF) - (s[i] * evSh[i] + (1 - s[i]) * evF));
+    const sg = { shove: Array.from(s), ev_shove: Array.from(evSh), ev_fold: evF, callers: {} };
+    for (let i = 0; i < n; i++) r[i] = s[i] * PRIOR[i] / SIZE[i];
+    for (const q of callers) {
+      callerValues(q); vm(r, W, tmp);
+      const evc = new Array(n);
+      for (let j = 0; j < n; j++) { evc[j] = tmp[j] > 0 ? vc[j] / tmp[j] : 0; expl += (Math.max(vc[j], vf[j]) - (c[q][j] * vc[j] + (1 - c[q][j]) * vf[j])) / 1225; }
+      sg.callers[positions[q]] = { call: Array.from(c[q]), ev_call: evc, ev_fold: -post[q] };
+      mv(Wn, c[q], pc[q]); for (let i = 0; i < n; i++) r[i] *= 1 - pc[q][i];
+    }
+    result.subgames[positions[p]] = sg;
+    result.exploitability = Math.max(result.exploitability, expl);
+  }
+  return result;
+}
+
+let worker = null;
+function seatStackInputs() {
+  const n = +$("cfg-players").value, P = { 8: ["UTG", "UTG+1", "LJ", "HJ", "CO", "BTN", "SB", "BB"], 2: ["SB", "BB"] }[n];
+  const prev = [...document.querySelectorAll("#seatstacks input")].map(x => x.value);
+  $("seatstacks").innerHTML = P.map((p, k) => `<label for="ss-${k}">${p}<input id="ss-${k}" type="number" min="2" max="100" step="0.5" value="${prev.length === n ? prev[k] : $("cfg-stack").value}"></label>`).join("");
+}
+function customMode() {
+  const on = $("cfg-smode").value === "custom";
+  $("custom").hidden = !on; $("stack-label").hidden = on;
+  if (on) seatStackInputs();
+}
+function solveCustom() {
+  const n = +$("cfg-players").value, stacks = [...document.querySelectorAll("#seatstacks input")].map(x => +x.value);
+  if (stacks.length !== n || stacks.some(x => !(x >= 2 && x <= 100))) { $("cs-msg").textContent = "Each stack must be between 2 and 100 bb."; return; }
+  const P = { 8: ["UTG", "UTG+1", "LJ", "HJ", "CO", "BTN", "SB", "BB"], 2: ["SB", "BB"] }[n];
+  if (worker) worker.terminate();
+  const src = cfrSolve.toString() + "\nonmessage = e => postMessage({ done: true, result: cfrSolve(e.data, f => postMessage({ f })) });";
+  worker = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })));
+  $("cs-solve").disabled = true; $("cs-msg").textContent = "Solving with CFR+…"; $("cs-bar").style.width = "0";
+  const sizes = CLASSES.map((c, i) => sizeOf(i)), tot = sizes.reduce((a, b) => a + b, 0);
+  const E = new Float64Array(169 * 169); for (let i = 0; i < 169; i++) for (let j = 0; j < 169; j++) E[i * 169 + j] = EQ[i][j];
+  worker.onmessage = async e => {
+    if (!e.data.done) { $("cs-bar").style.width = (100 * e.data.f).toFixed(0) + "%"; return; }
+    SOL.custom = e.data.result; $("cs-bar").style.width = "100%"; $("cs-solve").disabled = false;
+    $("cs-msg").textContent = `Solved. Exploitability ${(SOL.custom.exploitability * 1000).toFixed(3)} mbb/hand (0 = perfect Nash). Stacks: ${P.map((p, k) => `${p} ${stacks[k]}`).join(", ")}.`;
+    fillPositions(); fillQuizSpots(); renderQuiz(false); newHand(); renderStats();
+  };
+  worker.postMessage({ players: n, stacks, ante: +$("cfg-ante").value, iterations: 1000, E, W, PRIOR: sizes.map(x => x / tot), SIZE: sizes, positions: P });
+}
+$("cs-solve").onclick = solveCustom;
+$("cs-random").onclick = () => { document.querySelectorAll("#seatstacks input").forEach(x => { x.value = 3 + Math.floor(Math.random() * 28); }); };
+$("cfg-smode").onchange = async () => { customMode(); if ($("cfg-smode").value === "custom" && !SOL.custom) solveCustom(); else { await ensureSol(); fillPositions(); fillQuizSpots(); renderQuiz(false); newHand(); } };
+
 $("b-next").onclick = newHand;
 $("b-replay").onclick = () => { if (state && state.snap) replayState(state.snap); };
 $("sc-play").onclick = () => { $("sc-play").blur(); newHand(); showTab("fb"); $("table").scrollIntoView({ behavior: "smooth", block: "start" }); };
@@ -1100,6 +1193,10 @@ $("sc-hand").oninput = describeScenario;
 $("sc-hand").onkeydown = e => { if (e.key === "Enter") newHand(); };
 $("b-reset").onclick = () => { history = []; save(); renderStats(); };
 ["cfg-players", "cfg-stack", "cfg-ante", "cfg-bunch"].forEach(id => $(id).onchange = async () => {
+  if ($("cfg-smode").value === "custom") {
+    if (id === "cfg-players") seatStackInputs();
+    if (id === "cfg-players" || id === "cfg-ante") { SOL.custom = null; solveCustom(); return; }
+  }
   try { await ensureSol(); } catch (e) { $("pot").textContent = "Could not load this setup."; return; }
   fillPositions(); fillScenarioSeats(); fillQuizSpots(); renderQuiz(false); newHand(); });
 $("cfg-stack").oninput = () => { $("stack-val").textContent = $("cfg-stack").value; };

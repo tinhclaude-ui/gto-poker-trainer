@@ -77,6 +77,7 @@ class TableConfig:
     bb: float = 1.0
     bunching: bool = False  # model card removal from folded players (Monte Carlo estimate)
     payouts: tuple = ()     # prize shares for 1st, 2nd, ...; empty = chip EV (no ICM)
+    stacks: tuple = ()      # optional stack per seat (UTG ... BB), overriding `stack`
 
     @property
     def positions(self) -> list[str]:
@@ -91,19 +92,50 @@ class TableConfig:
     def dead_money(self) -> float:
         return float(self.posted().sum())
 
+    def stack_vec(self) -> np.ndarray:
+        """Starting stack of every seat (bb, blinds and antes included)."""
+        if self.stacks:
+            return np.array(self.stacks, dtype=float)
+        return np.full(self.players, float(self.stack))
+
+    def effective(self, a: int, b: int) -> float:
+        """Effective stack between two seats: the most either can win from the other."""
+        st = self.stack_vec()
+        return float(min(st[a], st[b]))
+
+    def showdown_stacks(self, opener: int, caller: int, opener_wins: bool) -> np.ndarray:
+        """Final stacks when `opener` and `caller` are all-in and one of them wins.
+
+        Each puts in the effective stack (the bigger stack keeps the excess); the pot also
+        holds everyone else's blinds and antes.
+        """
+        st0, posted = self.stack_vec(), self.posted()
+        eff = self.effective(opener, caller)
+        pot = 2 * eff + posted.sum() - posted[opener] - posted[caller]
+        st = st0 - posted
+        st[opener], st[caller] = st0[opener] - eff, st0[caller] - eff
+        st[opener if opener_wins else caller] += pot
+        return st
+
+    def foldall_stacks(self, winner: int) -> np.ndarray:
+        """Final stacks when everyone folds and `winner` takes the blinds and antes."""
+        st0, posted = self.stack_vec(), self.posted()
+        st = st0 - posted
+        st[winner] += posted.sum()
+        return st
+
     def utility(self, stacks) -> np.ndarray:
         """Each seat's payoff (bb) for final chip stacks: chip EV, or ICM bb-equivalents."""
         stacks = np.asarray(stacks, dtype=float)
+        st0 = self.stack_vec()
         if not self.payouts:
-            return stacks - self.stack
-        from .icm import bb_equivalent
-        return bb_equivalent(stacks, self.payouts, self.stack)
+            return stacks - st0
+        from .icm import icm_equity
+        return icm_equity(stacks, self.payouts) / sum(self.payouts) * stacks.sum() - st0
 
     def walk_values(self) -> np.ndarray:
         """Payoffs when everyone folds to the big blind, who wins the blinds and antes."""
-        st = self.stack - self.posted()
-        st[-1] = self.stack - self.posted()[-1] + self.dead_money()
-        return self.utility(st)
+        return self.utility(self.foldall_stacks(self.players - 1))
 
 
 @dataclass
@@ -159,19 +191,12 @@ class SubgameSolver:
         self.Wnq = {q: Wq / Wq.sum(axis=1, keepdims=True) for q, Wq in self.Wq.items()}  # P(caller j | opener i)
         posted = cfg.posted()
         self.posted = posted
-        D = posted.sum()
-        S = cfg.stack
         # Final stacks and payoffs (one value per seat) for each way the hand can end.
-        base = S - posted
-        st = base.copy(); st[opener] = S + D - posted[opener]
-        self.U_foldall = cfg.utility(st)                     # everyone folds to the shove
-        self.U_win, self.U_lose = {}, {}                     # opener beats / loses to caller q
+        self.U_foldall = cfg.utility(cfg.foldall_stacks(opener))   # everyone folds to the shove
+        self.U_win, self.U_lose = {}, {}                           # opener beats / loses to caller q
         for q in self.callers:
-            pot = 2 * S + D - posted[opener] - posted[q]
-            st = base.copy(); st[opener], st[q] = pot, 0.0
-            self.U_win[q] = cfg.utility(st)
-            st = base.copy(); st[opener], st[q] = 0.0, pot
-            self.U_lose[q] = cfg.utility(st)
+            self.U_win[q] = cfg.utility(cfg.showdown_stacks(opener, q, True))
+            self.U_lose[q] = cfg.utility(cfg.showdown_stacks(opener, q, False))
         self.fold_values = -posted.copy() if fold_values is None else np.asarray(fold_values, float)
         if fold_values is None and cfg.payouts:
             raise ValueError("ICM sub-games need fold_values (solve them with solver.solve)")
@@ -333,7 +358,7 @@ def _solve_all(cfg: TableConfig, E, W, iterations: int, weights: dict | None = N
 
 @lru_cache(maxsize=64)
 def solve(players: int = 8, stack: float = 10.0, ante: float = 0.0, iterations: int = 3000,
-          use_disk_cache: bool = True, bunching: bool = False, payouts: tuple = ()) -> Solution:
+          use_disk_cache: bool = True, bunching: bool = False, payouts: tuple = (), stacks: tuple = ()) -> Solution:
     """Solve every opening sub-game for this table. Results are cached in memory and on disk.
 
     bunching=True also accounts for the cards held by players who folded earlier: card-removal
@@ -341,16 +366,30 @@ def solve(players: int = 8, stack: float = 10.0, ante: float = 0.0, iterations: 
     and this is repeated once more so the weights match the strategies they produce.
 
     payouts=(0.5, 0.3, 0.2) scores results in tournament money (ICM) instead of chips.
+
+    stacks=(UTG, ..., BB) gives every seat its own stack; each all-in is then played for the
+    effective stack (the smaller of the two), and `stack` is ignored.
     """
     if players not in POSITION_NAMES:
         raise ValueError(f"players must be 2..9, got {players}")
     if not 1 <= stack <= 50:
         raise ValueError("stack must be between 1 and 50 bb")
     payouts = tuple(round(float(x), 6) for x in payouts or ())
-    cfg = TableConfig(players=players, stack=float(stack), ante=float(ante), bunching=bunching, payouts=payouts)
+    stacks = tuple(round(float(x), 4) for x in stacks or ())
+    if stacks:
+        if len(stacks) != players:
+            raise ValueError(f"need {players} stacks (one per seat, UTG first), got {len(stacks)}")
+        if min(stacks) < 1 or max(stacks) > 100:
+            raise ValueError("each stack must be between 1 and 100 bb")
+        if len(set(stacks)) == 1:  # all equal: same as the plain game, share its cache
+            stack, stacks = stacks[0], ()
+    cfg = TableConfig(players=players, stack=float(stack), ante=float(ante), bunching=bunching, payouts=payouts,
+                      stacks=stacks)
     E, W = load_tables()
     tag = hashlib.sha1(E.tobytes()).hexdigest()[:10]  # invalidates the cache if the equity table is rebuilt
     icm_tag = "_icm" + "-".join(f"{x:g}" for x in payouts) if payouts else ""
+    if stacks:
+        icm_tag += "_st" + "-".join(f"{x:g}" for x in stacks)
     path = CACHE_DIR / f"{players}max_{stack:g}bb_ante{ante:g}_it{iterations}{'_bunch' if bunching else ''}{icm_tag}_{tag}.pkl"
     if use_disk_cache and path.exists():
         try:
@@ -360,7 +399,7 @@ def solve(players: int = 8, stack: float = 10.0, ante: float = 0.0, iterations: 
             pass
     if bunching:
         from .montecarlo import estimate_bunching
-        current = solve(players, stack, ante, iterations, use_disk_cache, False, payouts)
+        current = solve(players, stack, ante, iterations, use_disk_cache, False, payouts, stacks)
         for rnd in range(2):
             weights = estimate_bunching(cfg, current, samples=2_000_000, seed=rnd)
             current = _solve_all(cfg, E, W, iterations, weights)
@@ -379,7 +418,8 @@ def solve(players: int = 8, stack: float = 10.0, ante: float = 0.0, iterations: 
 
 def solve_config(cfg: TableConfig, iterations: int = 3000) -> Solution:
     """solve() for a TableConfig."""
-    return solve(cfg.players, cfg.stack, cfg.ante, iterations, bunching=cfg.bunching, payouts=cfg.payouts)
+    return solve(cfg.players, cfg.stack, cfg.ante, iterations, bunching=cfg.bunching, payouts=cfg.payouts,
+                 stacks=cfg.stacks)
 
 
 def range_percent(strategy: np.ndarray) -> float:
@@ -393,6 +433,8 @@ def as_dict(sol: Solution) -> dict:
     out = {"players": cfg.players, "stack": cfg.stack, "ante": cfg.ante,
            "positions": cfg.positions, "classes": CLASS_NAMES,
            "exploitability": sol.exploitability, "payouts": list(cfg.payouts), "subgames": {}}
+    if cfg.stacks:
+        out["stacks"] = [float(x) for x in cfg.stacks]
     r = lambda a: [round(float(x), 4) for x in a]
     for p, sg in sol.subgames.items():
         out["subgames"][cfg.positions[p]] = {

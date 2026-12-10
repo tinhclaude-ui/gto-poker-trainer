@@ -43,13 +43,8 @@ class Decision:
 
 def _showdown_payoffs(cfg, opener: int, caller: int):
     """(opener wins, opener loses) payoff vectors for every seat, in bb (chips or ICM bb-equivalents)."""
-    posted = cfg.posted()
-    base = cfg.stack - posted
-    pot = 2 * cfg.stack + posted.sum() - posted[opener] - posted[caller]
-    win, lose = base.copy(), base.copy()
-    win[opener], win[caller] = pot, 0.0
-    lose[opener], lose[caller] = 0.0, pot
-    return cfg.utility(win), cfg.utility(lose)
+    return (cfg.utility(cfg.showdown_stacks(opener, caller, True)),
+            cfg.utility(cfg.showdown_stacks(opener, caller, False)))
 
 
 def _icm_note(cfg) -> str:
@@ -65,7 +60,9 @@ def open_decision(sol: Solution, pos: int, cls: int) -> Decision:
     Wn = W[cls] / W[cls].sum()
     posted = cfg.posted()
     names = cfg.positions
-    lines = [f"Folded to you in {names[pos]} with {CLASS_NAMES[cls]}, {cfg.stack:g} bb deep, {cfg.players}-handed."]
+    st0 = cfg.stack_vec()
+    S = float(st0[pos])
+    lines = [f"Folded to you in {names[pos]} with {CLASS_NAMES[cls]}, {S:g} bb deep, {cfg.players}-handed."]
     if cfg.payouts:
         lines.append(_icm_note(cfg))
         lines.append(f"EV(fold) = {sg.ev_fold + 0.0:+.2f} bb: what you posted, valued in prize money "
@@ -78,19 +75,20 @@ def open_decision(sol: Solution, pos: int, cls: int) -> Decision:
         pc = float(Wn @ sg.call[q])
         if pc > 0:
             eq = float((Wn * sg.call[q]) @ E[cls] / pc)
-            pot = 2 * cfg.stack + posted.sum() - posted[pos] - posted[q]
+            eff = cfg.effective(pos, q)
+            pot = 2 * eff + posted.sum() - posted[pos] - posted[q]
             uw, ul = _showdown_payoffs(cfg, pos, q)
-            parts.append((names[q], through * pc, eq, pot, float(uw[pos]), float(ul[pos])))
+            parts.append((names[q], through * pc, eq, pot, float(uw[pos]), float(ul[pos]), eff))
         through *= 1 - pc
     lines.append(f"If you shove, everyone folds {100*through:.1f}% of the time and you win "
                  f"{posted.sum() - posted[pos]:.2f} bb of blinds/antes.")
-    be = (cfg.stack - posted[pos]) / (cfg.stack + posted.sum() - posted[pos])
+    be = (S - posted[pos]) / (S + posted.sum() - posted[pos])
     if not cfg.payouts:
         lines.append(f"Break-even for a pure bluff (a hand that never wins when called): everyone must fold "
-                 f"{100*be:.1f}% of the time = {cfg.stack - posted[pos]:.2f} risked ÷ ({cfg.stack - posted[pos]:.2f} risked + "
+                 f"{100*be:.1f}% of the time = {S - posted[pos]:.2f} risked ÷ ({S - posted[pos]:.2f} risked + "
                  f"{posted.sum() - posted[pos]:.2f} to win). "
                  f"Below that, the shove needs equity when called to make up the difference.")
-    for name, p, eq, pot, uw, ul in parts:
+    for name, p, eq, pot, uw, ul, eff in parts:
         if p >= 0.005:
             head = (f"  {name} calls {100*p:.1f}% of the time (range {range_percent(sg.call[names.index(name)]):.1f}% of hands); "
                     f"your equity vs that range is {100*eq:.1f}% → EV when called = ")
@@ -98,7 +96,8 @@ def open_decision(sol: Solution, pos: int, cls: int) -> Decision:
                 lines.append(head + f"{eq:.3f}×({uw:+.2f}) + {1-eq:.3f}×({ul:+.2f}) = {eq*uw + (1-eq)*ul:+.2f} bb "
                              f"(ICM value of doubling up × P(win) + of busting × P(lose)).")
             else:
-                lines.append(head + f"{eq:.3f}×{pot:.1f} − {cfg.stack:g} = {eq*pot - cfg.stack:+.2f} bb.")
+                lines.append(head + f"{eq:.3f}×{pot:.1f} − {eff:g} = {eq*pot - eff:+.2f} bb"
+                             + (f" (all-in for {eff:g} bb, the shorter stack)." if cfg.stacks else "."))
     lines.append(f"EV(shove) = Σ P(outcome) × payoff = {sg.ev_shove[cls]:+.2f} bb.")
     lines.append(f"GTO shoves {CLASS_NAMES[cls]} here {100*sg.shove[cls]:.0f}% of the time "
                  f"(the full {names[pos]} shoving range is {range_percent(sg.shove):.1f}% of hands).")
@@ -117,10 +116,13 @@ def call_decision(sol: Solution, opener: int, pos: int, cls: int) -> Decision:
     reach = sg.caller_reach[pos]
     w = reach * W[:, cls]
     eq = float(w @ (1 - E[:, cls]) / w.sum())
-    pot = 2 * cfg.stack + posted.sum() - posted[opener] - posted[pos]
-    risk = cfg.stack - posted[pos]
+    eff = cfg.effective(opener, pos)
+    pot = 2 * eff + posted.sum() - posted[opener] - posted[pos]
+    risk = eff - posted[pos]
     need = risk / pot
-    lines = [f"{names[opener]} shoves {cfg.stack:g} bb; folded to you in {names[pos]} with {CLASS_NAMES[cls]}."]
+    st0 = cfg.stack_vec()
+    lines = [f"{names[opener]} shoves {st0[opener]:g} bb; folded to you in {names[pos]} with {CLASS_NAMES[cls]}"
+             + (f" ({st0[pos]:g} bb stack, so the all-in is for {eff:g} bb)." if cfg.stacks else ".")]
     lines.append(f"{names[opener]}'s GTO shoving range is {range_percent(sg.shove):.1f}% of hands.")
     lines.append(f"Pot odds: calling costs {risk:.2f} bb more to win a final pot of {pot:.2f} bb, "
                  f"so in chips you need equity ≥ {risk:.2f}/{pot:.2f} = {100*need:.1f}%.")
@@ -137,7 +139,7 @@ def call_decision(sol: Solution, opener: int, pos: int, cls: int) -> Decision:
                      f"EV(fold) = {fold_v:+.2f} bb.")
     else:
         lines.append(f"Your equity vs that range (blockers included) is {100*eq:.1f}%.")
-        lines.append(f"EV(call) = {eq:.3f}×{pot:.2f} − {cfg.stack:g} = {sg.ev_call[pos][cls]:+.2f} bb; "
+        lines.append(f"EV(call) = {eq:.3f}×{pot:.2f} − {eff:g} = {sg.ev_call[pos][cls]:+.2f} bb; "
                      f"EV(fold) = {sg.ev_fold_caller[pos]:+.2f} bb.")
     lines.append(f"GTO calls {CLASS_NAMES[cls]} here {100*sg.call[pos][cls]:.0f}% of the time "
                  f"(calling range {range_percent(sg.call[pos]):.1f}% of hands).")
