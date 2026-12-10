@@ -94,8 +94,8 @@ button:disabled{opacity:.4;cursor:default}
 .grid{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:2px;margin-top:8px}
 .grid div{aspect-ratio:1;display:flex;align-items:center;justify-content:center;font:600 11px Inter,sans-serif;border-radius:3px;color:var(--ink);background:var(--line)}
 /* your hand: red outline; filled blue when it is in the range */
-.grid div.me-in,.grid div.me-out{outline:3px solid var(--red);outline-offset:-1px;z-index:1}
-.grid div.me-in{background:var(--blue)!important;color:#fff!important}
+.grid div.me-out{outline:3px solid var(--red);outline-offset:-1px;z-index:1}
+.grid div.me-in{background:var(--blue)!important;color:#fff!important;outline:3px solid var(--blue);outline-offset:-3px}
 .custom{max-width:1240px;margin:16px auto 0;padding:16px max(4vw,16px);background:var(--panel);border:1px solid var(--line);border-radius:12px}
 .custom h2{margin:0 0 4px;font-size:22px}
 .seatstacks{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
@@ -802,7 +802,7 @@ function render() {
   renderOpp();
   $("rangebox").innerHTML = `<h2 style="margin-top:14px;font-size:22px">${r.a.rangeLabel}</h2>${gridHTML(r.a.range, me)}
     <p class="muted" style="margin:6px 0 0">${notation(r.a.range)}</p>
-    <div class="legend"><span><i style="background:var(--red)"></i>always</span><span><i style="background:color-mix(in srgb,var(--red) 50%,var(--line))"></i>mixed</span><span><i style="background:var(--line)"></i>never</span><span>Outlined: your hand</span><span><i style="background:var(--blue)"></i>your hand, in range</span></div>`;
+    <div class="legend"><span><i style="background:var(--red)"></i>always</span><span><i style="background:color-mix(in srgb,var(--red) 50%,var(--line))"></i>mixed</span><span><i style="background:var(--line)"></i>never</span><span><i style="background:var(--blue)"></i>your hand, in range</span><span><i style="background:var(--line);box-shadow:inset 0 0 0 2px var(--red)"></i>your hand, not in range</span></div>`;
 }
 
 /* Your decision vs the right one: EV of each action on a shared scale around 0 bb. */
