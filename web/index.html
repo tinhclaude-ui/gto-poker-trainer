@@ -88,6 +88,7 @@ button:disabled{opacity:.4;cursor:default}
 .cmp-good .bar{background:var(--mint)}.cmp-bad .bar{background:var(--red)}.cmp-other .bar{background:#9aa9a0}
 .cmp-good .val{color:var(--mint)}.cmp-bad .val{color:var(--red)}
 .cmp p{margin:8px 0 0;font-size:14px}
+.luck{margin:8px 0 0;padding:8px 12px;border-radius:8px;background:color-mix(in srgb,var(--blue) 8%,transparent);font-size:14px;color:var(--ink)}
 .gto-note{border-left:4px solid var(--felt);background:color-mix(in srgb,var(--felt) 7%,transparent);padding:10px 14px;border-radius:0 8px 8px 0}
 .math{margin:8px 0 0;padding-left:18px;font-size:15px}
 .math li{margin:3px 0}
@@ -711,10 +712,13 @@ function answer(choice) {
   }
   const [net, netEv] = scoreHand(s, post, D, st.opener, st.caller, share, e);
   const res = net[st.hero], resEv = netEv[st.hero];
-  st.done = true; st.result = { g, gcls, loss, a, action, res, resEv, cf };
+  // Your all-in luck: your equity against the opponent's actual hand, and whether the runout went your way.
+  const sd = st.board && (st.hero === st.opener || st.hero === st.caller)
+    ? { eq: st.hero === st.opener ? e : 1 - e, share: st.hero === st.opener ? share : 1 - share, opp: P[st.hero === st.opener ? st.caller : st.opener] } : null;
+  st.done = true; st.result = { g, gcls, loss, a, action, res, resEv, cf, sd };
   history.push({ t: Date.now(), cfg: cfgKey(), pos: P[st.hero], hand: CLASSES[st.cls[st.hero]], spot: st.spot,
                  vs: st.spot === "call" ? P[st.opener] : null, action, loss, res, resEv, sc: $("sc-summary").textContent, ok: g === "Correct" || g.startsWith("Acceptable"),
-                 sess: sessionId, g, cf: cf ? { res: cf.res, resEv: cf.resEv } : undefined, cards: st.hole[st.hero].slice().sort((a, b) => b - a).map(cardTxt).join(""), cv: cfgVals(), snap: st.snap });
+                 sess: sessionId, g, cf: cf ? { res: cf.res, resEv: cf.resEv } : undefined, sd: sd ? { eq: sd.eq, share: sd.share } : undefined, cards: st.hole[st.hero].slice().sort((a, b) => b - a).map(cardTxt).join(""), cv: cfgVals(), snap: st.snap });
   save(); render(); renderStats(); saveReplay(st, st.result); renderScore(); showTab("fb");
   playSound(gcls, g);
 }
@@ -796,6 +800,7 @@ function render() {
   const out = r.res === 0 ? "broke even" : (r.res > 0 ? "won " : "lost ") + Math.abs(r.res).toFixed(2) + " bb";
   $("detail").innerHTML = `${evCompare(r, best, f2)}
     <div class="muted">GTO frequency: ${Object.entries(r.a.gto).map(([k, v]) => `${k} ${(100 * v).toFixed(0)}%`).join(", ")}. Hand result: you ${out}${st.board ? ` (all-in-adjusted ${f2(r.resEv)} bb)` : ""}.</div>
+    ${r.sd ? `<p class="luck">Luck check: you had <b>${(100 * r.sd.eq).toFixed(0)}% equity</b> against ${r.sd.opp}'s hand, so you win this all-in about ${Math.round(10 * r.sd.eq)} times in 10. This time the board ${r.sd.share > 0.75 ? "went your way" : r.sd.share < 0.25 ? "went against you" : "split the pot"}. Over many hands the wins and losses even out to your equity, so judge the decision, not this result.</p>` : ""}
     ${r.cf ? cfHTML(r.cf, f2) : ""}
     <ul class="math">${r.a.lines.map(l => `<li>${l}</li>`).join("")}</ul>`;
   const me = st.cls[st.hero];
@@ -935,6 +940,7 @@ function renderStats() {
     [n ? mean(recent).toFixed(3) : "–", "EV lost, last 50 decisions"],
     [n ? `${(100 * mean(rev)).toFixed(0)} ± ${(100 * ci(rev)).toFixed(0)}` : "–", "All-in-adjusted bb/100 decisions (95% CI)"],
     [n ? res.reduce((x, y) => x + y, 0).toFixed(1) : "–", "Realised total (bb)"],
+    [(() => { const a = h.filter(e => e.sd); return a.length ? `${a.reduce((x, e) => x + e.sd.share, 0).toFixed(1).replace(/\.0$/, "")} / ${a.length} (expected ${a.reduce((x, e) => x + e.sd.eq, 0).toFixed(1)})` : "–"; })(), "All-ins won vs what your equity predicts"],
     [(() => { const f = h.filter(e => e.cf); return f.length ? `${f.filter(e => e.cf.res > 0.005).length} / ${f.length}` : "–"; })(), "Folds that would have won the hand"],
     [qz.length ? mean(qz.slice(-10).map(e => e.loss)).toFixed(3) : "–", `Range quiz EV lost, last ${Math.min(qz.length, 10) || 10} quizzes (bb)`],
   ];
